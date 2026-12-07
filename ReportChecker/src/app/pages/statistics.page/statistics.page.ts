@@ -212,7 +212,8 @@ export class StatisticsPage implements OnInit {
 
     return {
       grain,
-      columns: (isCost ? percents : values).map(value => [value]),
+      // TuiBarChart ожидает массив серий: одна серия из всех столбцов.
+      columns: [(isCost ? percents : values)],
       max,
       yLabels: isCost
         ? ['0%', this.formatPercent(maxPercent / 2), this.formatPercent(maxPercent)]
