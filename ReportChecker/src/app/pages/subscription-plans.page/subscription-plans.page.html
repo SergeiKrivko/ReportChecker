@@ -12,8 +12,10 @@
           }
           <ul tuiList>
             <li>До <b>{{ plan.reportsLimit }}</b> отчетов</li>
-            <li><b>{{ plan.tokensLimit / 1000000 }}M</b> токенов в неделю для проверок и комментариев</li>
-            @if (plan.id != '00000000-0000-0000-0000-000000000000') {
+            @if (plan.limitCoefficient !== undefined) {
+              <li>Недельный лимит проверок и комментариев: <b>x{{ formatCoefficient(plan.limitCoefficient) }}</b></li>
+            }
+            @if (plan.id !== freePlanId) {
               <li>Множество моделей на выбор</li>
             }
           </ul>

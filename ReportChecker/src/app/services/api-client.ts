@@ -8166,6 +8166,7 @@ export class SubscriptionPlan implements ISubscriptionPlan {
     id!: string;
     name!: string | undefined;
     description?: string | undefined;
+    costLimit?: number;
     tokensLimit?: number;
     reportsLimit?: number;
     isHidden?: boolean;
@@ -8187,6 +8188,7 @@ export class SubscriptionPlan implements ISubscriptionPlan {
             this.id = _data["id"];
             this.name = _data["name"];
             this.description = _data["description"];
+            this.costLimit = _data["costLimit"];
             this.tokensLimit = _data["tokensLimit"];
             this.reportsLimit = _data["reportsLimit"];
             this.isHidden = _data["isHidden"];
@@ -8212,6 +8214,7 @@ export class SubscriptionPlan implements ISubscriptionPlan {
         data["id"] = this.id;
         data["name"] = this.name;
         data["description"] = this.description;
+        data["costLimit"] = this.costLimit;
         data["tokensLimit"] = this.tokensLimit;
         data["reportsLimit"] = this.reportsLimit;
         data["isHidden"] = this.isHidden;
@@ -8230,6 +8233,7 @@ export interface ISubscriptionPlan {
     id: string;
     name: string | undefined;
     description?: string | undefined;
+    costLimit?: number;
     tokensLimit?: number;
     reportsLimit?: number;
     isHidden?: boolean;

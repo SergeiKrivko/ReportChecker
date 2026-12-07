@@ -78,6 +78,7 @@ const planToEntity = (dto: SubscriptionPlan): SubscriptionPlanEntity => ({
   id: dto.id,
   name: dto.name,
   description: dto.description,
+  costLimit: dto.costLimit ?? 0,
   tokensLimit: dto.tokensLimit ?? 0,
   reportsLimit: dto.reportsLimit ?? 0,
   offers: dto.offers?.map(offerDto => ({
