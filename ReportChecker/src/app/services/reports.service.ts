@@ -25,6 +25,7 @@ import {toObservable} from '@angular/core/rxjs-interop';
 import {SourceInfoEntity} from '../entities/source-info-entity';
 import {LlmModelEntity} from '../entities/llm-model-entity';
 import {reportToEntity} from '../helpers/report-entity-mappers';
+import {withRelativeCoefficients} from '../helpers/llm-model-coefficients';
 
 interface ReportsStore {
   reports: ReportEntity[];
@@ -68,8 +69,7 @@ export class ReportsService {
 
   loadModels() {
     return this.apiClient.modelsAll(false).pipe(
-      map(e => e
-        .map(llmModelToEntity)
+      map(e => withRelativeCoefficients(e.map(llmModelToEntity))
         .sort((a, b) => ((a.displayName ?? "") > (b.displayName ?? "") ? 1 : -1))
       ),
       tap(models => patchState(this.store$$, {models}))
@@ -217,6 +217,7 @@ const llmModelToEntity = (info: LlmModel): LlmModelEntity => ({
   displayName: info.displayName,
   inputPriceRubPerMillion: info.inputPriceRubPerMillion,
   outputPriceRubPerMillion: info.outputPriceRubPerMillion,
+  isDefault: info.isDefault ?? false,
   defaultReasoningLevel: info.defaultReasoningLevel ?? LlmReasoningEffort.Default,
   isRecommended: info.isRecommended ?? false,
 });

@@ -22,7 +22,6 @@ import {FormControl, FormGroup, ReactiveFormsModule} from '@angular/forms';
 import {PathService} from '../../services/path.service';
 import {LlmModelEntity} from '../../entities/llm-model-entity';
 import {ImageProcessingModeEntity} from '../../entities/report-entity';
-import {RoundPipe} from '../../pipes/round-pipe';
 import {LlmModelGroupsPipe, LLM_MODEL_GROUP_LABELS} from '../../pipes/llm-model-groups-pipe';
 import {LlmReasoningEffort, ReportAccessLevel} from '../../services/api-client';
 import {REASONING_EFFORT_OPTIONS, reasoningEffortText} from '../../helpers/llm-reasoning-effort';
@@ -43,7 +42,6 @@ import {ReportShare} from '../../components/report-share/report-share';
     TuiFilterByInputPipe,
     RouterLink,
     TuiBadge,
-    RoundPipe,
     LlmModelGroupsPipe,
     ReportShare,
   ],
@@ -183,6 +181,16 @@ export class SettingsPage implements OnInit, OnDestroy {
       }),
       switchMap(() => from(this.router.navigate(['/']))),
     ).subscribe();
+  }
+
+  /**
+   * Коэффициент относительно модели по умолчанию (1/1) — рубли пользователю не показываем.
+   * Если модель по умолчанию не найдена или её цена не задана, коэффициент неизвестен.
+   */
+  protected formatCoefficient(value?: number): string {
+    if (value == null)
+      return '—';
+    return String(Math.round(value * 10) / 10);
   }
 
   protected stringifyModel(model?: LlmModelEntity) {

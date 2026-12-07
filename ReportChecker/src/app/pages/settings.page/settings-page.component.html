@@ -68,7 +68,7 @@
     <span>{{ model.displayName }}</span>
 
     <tui-badge>
-      {{ model.inputPriceRubPerMillion | round }} / {{ model.outputPriceRubPerMillion | round }} ₽ за 1M
+      {{ formatCoefficient(model.relativeInputCoefficient) }} / {{ formatCoefficient(model.relativeOutputCoefficient) }}
     </tui-badge>
   </div>
 </ng-template>
