@@ -207,7 +207,7 @@ export class StatisticsPage implements OnInit {
     // В режиме стоимости столбцы — доли от общего расхода; шкала растянута до максимума,
     // чтобы форма распределения читалась, но на осях и в подсказках оставались только проценты.
     const maxPercent = Math.max(0, ...percents);
-    const max = isCost ? Math.max(1, maxPercent) : Math.max(1, ...values);
+    const max = isCost ? (maxPercent > 0 ? maxPercent : 1) : Math.max(1, ...values);
     const labelStep = Math.max(1, Math.ceil(intervals.length / 8));
 
     return {
