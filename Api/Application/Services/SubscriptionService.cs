@@ -24,28 +24,28 @@ public class SubscriptionService(
         return await userSubscriptionRepository.GetActiveSubscriptionAsync(userId, ct);
     }
 
-    public async Task<Limit<int>> GetTokensLimitAsync(Guid userId, CancellationToken ct = default)
+    public async Task<Limit<decimal>> GetCostLimitAsync(Guid userId, CancellationToken ct = default)
     {
         var subscription = await userSubscriptionRepository.GetActiveSubscriptionAsync(userId, ct);
         var monthStart = await GetMonthStart(userId, ct);
-        int maxTokens;
+        decimal maxCost;
         if (subscription == null)
         {
-            maxTokens = int.Parse(configuration["Subscriptions:Free:Tokens"] ?? "0");
+            maxCost = SubscriptionLimitConfiguration.GetFreeCostLimit(configuration);
         }
         else
         {
             var plan = await subscriptionPlanRepository.GetPlanByIdAsync(subscription.PlanId, ct);
             if (plan == null)
                 throw new NotFoundException($"Plan '{subscription.PlanId}' not found");
-            maxTokens = plan.TokensLimit;
+            maxCost = plan.CostLimit;
         }
 
-        var usedTokens = await llmUsageRepository.GetTotalUsageAsync(userId, monthStart, ct);
-        return new Limit<int>
+        var usedCost = await llmUsageRepository.GetTotalCostAsync(userId, monthStart, ct);
+        return new Limit<decimal>
         {
-            Current = usedTokens,
-            Maximum = maxTokens,
+            Current = usedCost,
+            Maximum = maxCost,
         };
     }
 
@@ -91,9 +91,9 @@ public class SubscriptionService(
         };
     }
 
-    public async Task<bool> CheckTokensLimitAsync(Guid userId, CancellationToken ct = default)
+    public async Task<bool> CheckCostLimitAsync(Guid userId, CancellationToken ct = default)
     {
-        var limit = await GetTokensLimitAsync(userId, ct);
+        var limit = await GetCostLimitAsync(userId, ct);
         return limit.Current < limit.Maximum;
     }
 
@@ -168,7 +168,7 @@ public class SubscriptionService(
         var activePlan = await subscriptionPlanRepository.GetPlanByIdAsync(activeSubscription.PlanId, ct);
         if (activePlan == null)
             throw new NotFoundException("Active plan not found");
-        if (plan.TokensLimit <= activePlan.TokensLimit)
+        if (plan.CostLimit <= activePlan.CostLimit)
         {
             if ((activeSubscription.EndsAt - now).TotalDays >= DaysPerMonth ||
                 futureSubscriptions.Any())
@@ -182,21 +182,24 @@ public class SubscriptionService(
         }
 
         var newSubscriptionMonths = offer.Months - 1;
-        var limit = await GetTokensLimitAsync(userId, ct);
-        var tokensDiscount = decimal.Max(0,
-            decimal.Round((1 - (decimal)limit.Current / limit.Maximum) * activeSubscription.DefaultPricePerMonth, 2));
+        var limit = await GetCostLimitAsync(userId, ct);
+        var unusedLimitFraction = limit.Maximum > 0
+            ? 1 - limit.Current / limit.Maximum
+            : 0;
+        var unusedCostDiscount = decimal.Max(0,
+            decimal.Round(unusedLimitFraction * activeSubscription.DefaultPricePerMonth, 2));
         var endsAt = now.AddDays(offer.Months * DaysPerMonth);
         decimal monthsDiscount = 0;
         var nextSubscriptions = new List<UserSubscription>();
         if (newSubscriptionMonths == 0)
-            subscription = await CreateNewSubscriptionAsync(offer.Price - tokensDiscount - monthsDiscount, now, endsAt);
+            subscription = await CreateNewSubscriptionAsync(offer.Price - unusedCostDiscount - monthsDiscount, now, endsAt);
         foreach (var futureSubscription in
                  new List<UserSubscription> { activeSubscription }.Concat(futureSubscriptions))
         {
             var futurePlan = await subscriptionPlanRepository.GetPlanByIdAsync(futureSubscription.PlanId, ct);
             if (futurePlan == null)
                 throw new NotFoundException("Future plan not found");
-            if (futurePlan.TokensLimit > plan.TokensLimit)
+            if (futurePlan.CostLimit > plan.CostLimit)
                 throw new SubscriptionException("Апгрейд невозможен. В будущем есть более дорогие подписки.");
             var monthsRemaining = futureSubscription.StartsAt > now
                 ? (int)((futureSubscription.EndsAt - futureSubscription.StartsAt).TotalDays / DaysPerMonth)
@@ -212,7 +215,7 @@ public class SubscriptionService(
                 {
                     monthsDiscount += futureSubscription.DefaultPricePerMonth * monthsRemaining;
                     monthsRemaining -= newSubscriptionMonths;
-                    subscription = await CreateNewSubscriptionAsync(offer.Price - tokensDiscount - monthsDiscount,
+                    subscription = await CreateNewSubscriptionAsync(offer.Price - unusedCostDiscount - monthsDiscount,
                         now, endsAt);
                     newSubscriptionMonths = 0;
                 }
@@ -228,13 +231,13 @@ public class SubscriptionService(
         }
 
         if (newSubscriptionMonths > 0)
-            subscription = await CreateNewSubscriptionAsync(offer.Price - tokensDiscount - monthsDiscount, now, endsAt);
+            subscription = await CreateNewSubscriptionAsync(offer.Price - unusedCostDiscount - monthsDiscount, now, endsAt);
 
         return new CreatedSubscription
         {
             Subscription = subscription,
             MonthsDiscount = monthsDiscount,
-            UnusedTokensDiscount = tokensDiscount,
+            UnusedTokensDiscount = unusedCostDiscount,
             NextSubscriptions = nextSubscriptions,
         };
     }

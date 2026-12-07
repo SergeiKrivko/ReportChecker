@@ -25,19 +25,20 @@ public class LlmUsageRepository(ReportCheckerDbContext dbContext) : ILlmUsageRep
         return entities.Select(e => e.ToDomain()).ToList();
     }
 
-    public async Task<int> GetTotalUsageAsync(Guid userId, DateTime startsAt, CancellationToken ct = default)
+    public async Task<decimal> GetTotalCostAsync(Guid userId, DateTime startsAt, CancellationToken ct = default)
     {
-        var total = await dbContext.LlmUsages
+        var totalMicroRub = await dbContext.LlmUsages
             .Where(e => e.FinishedAt > startsAt)
             .Include(e => e.Report)
             .Where(e => e.Report.OwnerId == userId)
-            .SumAsync(e => e.TotalTokens, ct);
-        return total;
+            .SumAsync(e => e.CostMicroRub ?? e.TotalTokens * 100L, ct);
+        return Money.ToRub(totalMicroRub);
     }
 
     public async Task<Guid> CreateUsageAsync(LlmUsage usage, CancellationToken ct = default)
     {
         var id = Guid.NewGuid();
+        var costMicroRub = Money.ToMicroRub(usage.CostRub);
         var entity = new LlmUsageEntity
         {
             Id = id,
@@ -47,7 +48,9 @@ public class LlmUsageRepository(ReportCheckerDbContext dbContext) : ILlmUsageRep
             FinishedAt = usage.FinishedAt,
             InputTokens = usage.InputTokens,
             OutputTokens = usage.OutputTokens,
-            TotalTokens = usage.TotalTokens,
+            CostMicroRub = costMicroRub,
+            // Пишем и старую колонку: при откате API на предыдущий образ расход не потеряется.
+            TotalTokens = Money.ToLegacyUnits(costMicroRub),
             TotalRequests = usage.TotalRequests,
         };
         await dbContext.LlmUsages.AddAsync(entity, ct);
@@ -55,53 +58,63 @@ public class LlmUsageRepository(ReportCheckerDbContext dbContext) : ILlmUsageRep
         return id;
     }
 
-    public async Task<IReadOnlyDictionary<Guid, int>> GetModelsUsageAsync(Guid userId, DateTime timeFrom,
+    public async Task<IReadOnlyDictionary<Guid, decimal>> GetModelsCostAsync(Guid userId, DateTime timeFrom,
         DateTime timeTo, CancellationToken ct = default)
     {
-        return await dbContext.LlmUsages
+        var rows = await dbContext.LlmUsages
             .Where(e => e.FinishedAt > timeFrom && e.FinishedAt < timeTo)
             .Include(e => e.Report)
             .Where(e => e.Report.OwnerId == userId)
             .GroupBy(e => e.ModelId)
-            .ToDictionaryAsync(e => e.Key, e => e.Sum(u => u.TotalTokens), ct);
+            .Select(e => new
+            {
+                ModelId = e.Key,
+                MicroRub = e.Sum(u => u.CostMicroRub ?? u.TotalTokens * 100L),
+            })
+            .ToListAsync(ct);
+        return rows.ToDictionary(e => e.ModelId, e => Money.ToRub(e.MicroRub));
     }
 
-    public async Task<IReadOnlyDictionary<Guid, int>> GetReportsUsageAsync(Guid userId, DateTime timeFrom,
+    public async Task<IReadOnlyDictionary<Guid, decimal>> GetReportsCostAsync(Guid userId, DateTime timeFrom,
         DateTime timeTo, CancellationToken ct = default)
     {
-        return await dbContext.LlmUsages
+        var rows = await dbContext.LlmUsages
             .Where(e => e.FinishedAt > timeFrom && e.FinishedAt < timeTo)
             .Include(e => e.Report)
             .Where(e => e.Report.OwnerId == userId)
             .GroupBy(e => e.ReportId)
-            .ToDictionaryAsync(e => e.Key, e => e.Sum(u => u.TotalTokens), ct);
+            .Select(e => new
+            {
+                ReportId = e.Key,
+                MicroRub = e.Sum(u => u.CostMicroRub ?? u.TotalTokens * 100L),
+            })
+            .ToListAsync(ct);
+        return rows.ToDictionary(e => e.ReportId, e => Money.ToRub(e.MicroRub));
     }
 
     public async Task<IReadOnlyList<LlmUsageGroup>> GetUsageStatisticsAsync(Guid userId, DateTime timeFrom,
         DateTime timeTo, CancellationToken ct = default)
     {
-        var entities = await dbContext.LlmUsages
+        var rows = await dbContext.LlmUsages
             .Where(e => e.FinishedAt > timeFrom && e.FinishedAt < timeTo)
             .Include(e => e.Report)
             .Where(e => e.Report.OwnerId == userId)
-            .GroupBy(e => e.ModelId)
-            .Select(e => e
-                .GroupBy(a => a.ReportId)
-                .Select(a => new
-                {
-                    ModelId = e.Key,
-                    ReportId = a.Key,
-                    TotalTokens = a.Sum(g => g.TotalTokens),
-                    TotalRequests = a.Sum(g => g.TotalRequests),
-                }))
+            .GroupBy(e => new { e.ModelId, e.ReportId })
+            .Select(e => new
+            {
+                e.Key.ModelId,
+                e.Key.ReportId,
+                MicroRub = e.Sum(u => u.CostMicroRub ?? u.TotalTokens * 100L),
+                TotalRequests = e.Sum(u => u.TotalRequests),
+            })
             .ToListAsync(ct);
-        return entities.SelectMany(l => l.Select(e => new LlmUsageGroup
+        return rows.Select(e => new LlmUsageGroup
         {
             ModelId = e.ModelId,
             ReportId = e.ReportId,
-            TotalTokens = e.TotalTokens,
+            TotalCost = Money.ToRub(e.MicroRub),
             TotalRequests = e.TotalRequests,
-        })).ToList();
+        }).ToList();
     }
 
     public async Task<IReadOnlyList<LlmUsageInterval>> GetTimeUsageAsync(Guid userId, DateTime timeFrom,
@@ -125,7 +138,7 @@ public class LlmUsageRepository(ReportCheckerDbContext dbContext) : ILlmUsageRep
             {
                 StartTime = e.IntervalStart,
                 EndTime = e.IntervalEnd,
-                TotalTokens = e.Items.Sum(u => u.TotalTokens),
+                TotalCost = Money.ToRub(e.Items.Sum(u => u.CostMicroRub ?? u.TotalTokens * 100L)),
                 TotalRequests = e.Items.Sum(u => u.TotalRequests),
             })
             .ToList();

@@ -12,7 +12,7 @@ public static class SubscriptionPlanConverter
             Id = entity.Id,
             Name = entity.Name,
             Description = entity.Description,
-            TokensLimit = entity.TokensLimit,
+            CostLimit = Money.ToRub(entity.CostLimitMicroRub ?? Money.FromLegacyUnits(entity.TokensLimit)),
             ReportsLimit = entity.ReportsLimit,
             IsHidden = entity.IsHidden,
             CreatedAt = entity.CreatedAt,

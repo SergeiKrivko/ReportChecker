@@ -13,7 +13,7 @@ public class SubscriptionPlanRepository(ReportCheckerDbContext dbContext) : ISub
         var entities = await dbContext.SubscriptionPlans
             .Where(e => e.DeletedAt == null)
             .Include(e => e.Offers)
-            .OrderBy(e => e.TokensLimit)
+            .OrderBy(e => e.CostLimitMicroRub ?? e.TokensLimit * 100L)
             .ToListAsync(ct);
         return entities.Select(e => e.ToDomain()).ToList();
     }
@@ -27,17 +27,20 @@ public class SubscriptionPlanRepository(ReportCheckerDbContext dbContext) : ISub
         return entity?.ToDomain();
     }
 
-    public async Task<Guid> CreatePlanAsync(string name, string? description, int tokenLimit, int reportsLimit,
+    public async Task<Guid> CreatePlanAsync(string name, string? description, decimal costLimit, int reportsLimit,
         bool isHidden,
         CancellationToken ct = default)
     {
         var id = Guid.NewGuid();
+        var costLimitMicroRub = Money.ToMicroRub(costLimit);
         var entity = new SubscriptionPlanEntity
         {
             Id = id,
             Name = name,
             Description = description,
-            TokensLimit = tokenLimit,
+            CostLimitMicroRub = costLimitMicroRub,
+            // Дублируем в старую колонку: откат API на предыдущий образ продолжит видеть лимит.
+            TokensLimit = Money.ToLegacyUnits(costLimitMicroRub),
             ReportsLimit = reportsLimit,
             IsHidden = isHidden,
             CreatedAt = DateTime.UtcNow,
@@ -48,16 +51,20 @@ public class SubscriptionPlanRepository(ReportCheckerDbContext dbContext) : ISub
         return id;
     }
 
-    public async Task<bool> UpdatePlanAsync(Guid id, string name, string? description, int tokenLimit, int reportsLimit,
+    public async Task<bool> UpdatePlanAsync(Guid id, string name, string? description, decimal costLimit,
+        int reportsLimit,
         bool isHidden,
         CancellationToken ct = default)
     {
+        var costLimitMicroRub = Money.ToMicroRub(costLimit);
+        var legacyUnits = Money.ToLegacyUnits(costLimitMicroRub);
         var count = await dbContext.SubscriptionPlans
             .Where(e => e.Id == id)
             .ExecuteUpdateAsync(p => p
                     .SetProperty(e => e.Name, name)
                     .SetProperty(e => e.Description, description)
-                    .SetProperty(e => e.TokensLimit, tokenLimit)
+                    .SetProperty(e => e.CostLimitMicroRub, costLimitMicroRub)
+                    .SetProperty(e => e.TokensLimit, legacyUnits)
                     .SetProperty(e => e.ReportsLimit, reportsLimit)
                     .SetProperty(e => e.IsHidden, isHidden)
                 , ct);

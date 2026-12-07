@@ -10,6 +10,7 @@ public static class CreatedSubscriptionConverter
         return new CreatedSubscriptionDto
         {
             Subscription = subscription.Subscription?.ToDto(),
+            UnusedCostDiscount = subscription.UnusedTokensDiscount,
             UnusedTokensDiscount = subscription.UnusedTokensDiscount,
             MonthsDiscount = subscription.MonthsDiscount,
             NextSubscriptions = subscription.NextSubscriptions.Select(e => e.ToDto()).ToList(),

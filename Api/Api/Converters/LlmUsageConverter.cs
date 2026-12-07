@@ -11,7 +11,8 @@ public static class LlmUsageConverter
         {
             ReportId = group.ReportId,
             ModelId = group.ModelId,
-            TotalTokens = group.TotalTokens,
+            TotalCost = group.TotalCost,
+            TotalTokens = Money.ToLegacyUnits(group.TotalCost),
             TotalRequests = group.TotalRequests,
         };
     }
@@ -22,7 +23,8 @@ public static class LlmUsageConverter
         {
             StartTime = interval.StartTime,
             EndTime = interval.EndTime,
-            TotalTokens = interval.TotalTokens,
+            TotalCost = interval.TotalCost,
+            TotalTokens = Money.ToLegacyUnits(interval.TotalCost),
             TotalRequests = interval.TotalRequests,
         };
     }

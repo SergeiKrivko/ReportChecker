@@ -17,8 +17,8 @@ public class AiAgentFactory(
 {
     public async Task<IAiAgent> CreateClientAsync(Report report, LlmUsageType type)
     {
-        if (!await subscriptionService.CheckTokensLimitAsync(report.OwnerId))
-            throw new Exception("Tokens limit reached");
+        if (!await subscriptionService.CheckCostLimitAsync(report.OwnerId))
+            throw new Exception("LLM cost limit reached");
 
         // Без активной подписки модель отчёта игнорируется — используется модель по умолчанию.
         var subscription = await subscriptionService.GetActiveSubscription(report.OwnerId);

@@ -4,6 +4,7 @@ using ReportChecker.Abstractions;
 using ReportChecker.Api.Converters;
 using ReportChecker.Api.Dtos;
 using ReportChecker.Api.Extensions;
+using ReportChecker.Application;
 using ReportChecker.Exceptions;
 using ReportChecker.Models;
 
@@ -13,7 +14,8 @@ namespace ReportChecker.Api.Controllers;
 [Route("api/v1/subscriptions")]
 public class SubscriptionsController(
     ISubscriptionService subscriptionService,
-    IUserSubscriptionRepository userSubscriptionRepository) : ControllerBase
+    IUserSubscriptionRepository userSubscriptionRepository,
+    IConfiguration configuration) : ControllerBase
 {
     [HttpGet("current")]
     [Authorize]
@@ -28,14 +30,17 @@ public class SubscriptionsController(
 
         active ??= await subscriptionService.GetActiveSubscription(userId, ct);
         var futureSubscriptions = await userSubscriptionRepository.GetFutureSubscriptionsAsync(userId, ct);
-        var tokensLimit = await subscriptionService.GetTokensLimitAsync(userId, ct);
+        var costLimit = await subscriptionService.GetCostLimitAsync(userId, ct);
         var reportsLimit = await subscriptionService.GetReportsLimitAsync(userId, ct);
+        var rubPerCredit = SubscriptionLimitConfiguration.GetRubPerCredit(configuration);
         return Ok(new UserSubscriptionsDto
         {
             Active = active?.ToDto(),
             Future = futureSubscriptions.Select(e => e.ToDto()).ToList(),
             ResetLimitsAt = await subscriptionService.GetResetLimitsTime(userId, ct),
-            TokensLimit = tokensLimit.ToDto(),
+            TokensLimit = costLimit.ToLegacyUnitsDto(),
+            CreditsLimit = costLimit.ToCreditsDto(rubPerCredit),
+            CostLimit = costLimit.ToDto(),
             ReportsLimit = reportsLimit.ToDto(),
         });
     }

@@ -49,9 +49,7 @@ public class AiAgent : IAiAgent
 
             InputTokens = _usage.InputTokens,
             OutputTokens = _usage.OutputTokens,
-            // TotalTokens = (int)(_usage.InputTokens * _model.InputCoefficient +
-            // _usage.OutputTokens * _model.OutputCoefficient),
-            TotalTokens = (int)(_usage.TotalMoney * 10000),
+            CostRub = _usage.TotalMoney,
             TotalRequests = _usage.TotalRequests,
         });
     }

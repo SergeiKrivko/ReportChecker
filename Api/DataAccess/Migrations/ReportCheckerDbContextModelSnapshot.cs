@@ -632,6 +632,9 @@ namespace ReportChecker.DataAccess.Migrations
                         .ValueGeneratedOnAdd()
                         .HasColumnType("uuid");
 
+                    b.Property<long?>("CostMicroRub")
+                        .HasColumnType("bigint");
+
                     b.Property<DateTime>("FinishedAt")
                         .HasColumnType("timestamp with time zone");
 
@@ -933,6 +936,9 @@ namespace ReportChecker.DataAccess.Migrations
                     b.Property<Guid>("Id")
                         .ValueGeneratedOnAdd()
                         .HasColumnType("uuid");
+
+                    b.Property<long?>("CostLimitMicroRub")
+                        .HasColumnType("bigint");
 
                     b.Property<DateTime>("CreatedAt")
                         .HasColumnType("timestamp with time zone");

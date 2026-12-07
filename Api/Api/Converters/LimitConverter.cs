@@ -13,4 +13,23 @@ public static class LimitConverter
             Maximum = limit.Maximum,
         };
     }
+
+    /// <summary>Устаревшее представление денежного лимита в единицах 0,0001 ₽.</summary>
+    public static LimitDto<int> ToLegacyUnitsDto(this Limit<decimal> limit)
+    {
+        return new LimitDto<int>
+        {
+            Current = Money.ToLegacyUnits(limit.Current),
+            Maximum = Money.ToLegacyUnits(limit.Maximum),
+        };
+    }
+
+    public static LimitDto<decimal> ToCreditsDto(this Limit<decimal> limit, decimal rubPerCredit)
+    {
+        return new LimitDto<decimal>
+        {
+            Current = Money.ToCredits(limit.Current, rubPerCredit),
+            Maximum = Money.ToCredits(limit.Maximum, rubPerCredit),
+        };
+    }
 }

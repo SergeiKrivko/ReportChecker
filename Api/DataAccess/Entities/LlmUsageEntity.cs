@@ -12,6 +12,11 @@ public class LlmUsageEntity
 
     public int InputTokens { get; init; }
     public int OutputTokens { get; init; }
+
+    /// <summary>Стоимость в микрорублях (1 ₽ = 1 000 000). Основной источник истины о деньгах.</summary>
+    public long? CostMicroRub { get; init; }
+
+    /// <summary>Исторические единицы по 0,0001 ₽. Оставлено для совместимости при откате.</summary>
     public int TotalTokens { get; init; }
     public int TotalRequests { get; init; }
 

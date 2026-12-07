@@ -94,6 +94,12 @@ services:
       YooMoney__WalletId: "${YooMoney__WalletId}"
       YooMoney__AccessToken: "${YooMoney__AccessToken}"
       YooMoney__PaymentRedirectUrl: "${YooMoney__PaymentRedirectUrl}"
+
+      Benchmarks__MaxParallelRuns: "${Benchmarks__MaxParallelRuns:-2}"
+      Subscriptions__Free__Reports: "${Subscriptions__Free__Reports:-3}"
+      Subscriptions__Free__Tokens: "${Subscriptions__Free__Tokens:-50000}"
+      Subscriptions__Free__CostRub: "${Subscriptions__Free__CostRub:-}"
+      Subscriptions__Credits__RubPerCredit: "${Subscriptions__Credits__RubPerCredit:-0.0001}"
     labels:
       - traefik.enable=true
       - traefik.docker.network=proxy

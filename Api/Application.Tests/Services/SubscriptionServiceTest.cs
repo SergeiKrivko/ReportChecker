@@ -39,7 +39,7 @@ namespace Application.Tests.Services
 
             _context = new ReportCheckerDbContext(options);
 
-            await _context.Database.MigrateAsync("20260430100526_Payments");
+            await _context.Database.MigrateAsync("20261207062955_LlmCostStorage");
 
             // Initialize repositories with real DbContext
             _userSubscriptionRepository = new UserSubscriptionRepository(_context);
@@ -82,7 +82,8 @@ namespace Application.Tests.Services
             decimal price = 100,
             bool isHidden = false)
         {
-            var planId = await _planRepository.CreatePlanAsync(name, "Test Plan", tokensLimit,
+            var costLimit = Money.ToRub(Money.FromLegacyUnits(tokensLimit));
+            var planId = await _planRepository.CreatePlanAsync(name, "Test Plan", costLimit,
                 10, isHidden, CancellationToken.None);
             var plan = await _planRepository.GetPlanByIdAsync(planId);
 

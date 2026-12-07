@@ -9,7 +9,9 @@ public class LlmUsage
 
     public int InputTokens { get; init; }
     public int OutputTokens { get; init; }
-    public int TotalTokens { get; init; }
-    public int TotalRequests { get; init; }
 
+    /// <summary>Стоимость операции в рублях.</summary>
+    public decimal CostRub { get; init; }
+
+    public int TotalRequests { get; init; }
 }

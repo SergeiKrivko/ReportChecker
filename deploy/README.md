@@ -55,6 +55,11 @@ Traefik (стек `infra`) сам выпускает сертификаты Let'
 | `S3__Bucket__Sources` / `S3__Bucket__LocalSources` | `sources` / `local` |
 | `YooMoney__WalletId` / `YooMoney__AccessToken` | заполнить (секрет — токен) |
 | `YooMoney__PaymentRedirectUrl` | заполнить |
+| `Benchmarks__MaxParallelRuns` | `2` — сколько прогонов бенчмарка выполнять одновременно |
+| `Subscriptions__Free__Reports` | `3` — лимит отчётов на бесплатном тарифе |
+| `Subscriptions__Free__CostRub` | `5` — лимит стоимости LLM на бесплатном тарифе, ₽ (если пусто, берётся старый `Subscriptions__Free__Tokens / 10000`) |
+| `Subscriptions__Free__Tokens` | `50000` — устаревшая единица (0,0001 ₽), оставлена для совместимости |
+| `Subscriptions__Credits__RubPerCredit` | `0.0001` — сколько рублей в одном кредите отображения |
 
 ## Яндекс.Диск
 
