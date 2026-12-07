@@ -94,7 +94,7 @@ public class LlmUsageRepository(ReportCheckerDbContext dbContext) : ILlmUsageRep
         DateTime timeTo, CancellationToken ct = default)
     {
         var rows = await dbContext.LlmUsages
-            .Where(e => e.FinishedAt > timeFrom && e.FinishedAt < timeTo)
+            .Where(e => e.FinishedAt >= timeFrom && e.FinishedAt < timeTo)
             .Include(e => e.Report)
             .Where(e => e.Report.OwnerId == userId)
             .GroupBy(e => new { e.ModelId, e.ReportId })
@@ -103,6 +103,8 @@ public class LlmUsageRepository(ReportCheckerDbContext dbContext) : ILlmUsageRep
                 e.Key.ModelId,
                 e.Key.ReportId,
                 MicroRub = e.Sum(u => u.CostMicroRub),
+                InputTokens = e.Sum(u => u.InputTokens),
+                OutputTokens = e.Sum(u => u.OutputTokens),
                 TotalRequests = e.Sum(u => u.TotalRequests),
             })
             .ToListAsync(ct);
@@ -111,16 +113,18 @@ public class LlmUsageRepository(ReportCheckerDbContext dbContext) : ILlmUsageRep
             ModelId = e.ModelId,
             ReportId = e.ReportId,
             TotalCost = Money.ToRub(e.MicroRub),
+            InputTokens = e.InputTokens,
+            OutputTokens = e.OutputTokens,
             TotalRequests = e.TotalRequests,
         }).ToList();
     }
 
     public async Task<IReadOnlyList<LlmUsageInterval>> GetTimeUsageAsync(Guid userId, DateTime timeFrom,
-        DateTime timeTo, Guid? modelId = null, Guid? reportId = null, int? numberOfIntervals = null,
-        CancellationToken ct = default)
+        DateTime timeTo, Guid? modelId = null, Guid? reportId = null,
+        LlmUsageIntervalGrain? grain = null, string? timeZoneId = null, CancellationToken ct = default)
     {
         var query = dbContext.LlmUsages
-            .Where(e => e.FinishedAt > timeFrom && e.FinishedAt < timeTo)
+            .Where(e => e.FinishedAt >= timeFrom && e.FinishedAt < timeTo)
             .Include(e => e.Report)
             .Where(e => e.Report.OwnerId == userId);
 
@@ -129,14 +133,17 @@ public class LlmUsageRepository(ReportCheckerDbContext dbContext) : ILlmUsageRep
         if (reportId != null)
             query = query.Where(e => e.ReportId == reportId.Value);
 
-        numberOfIntervals ??= (int)(timeTo - timeFrom).TotalDays;
+        var timeZone = CalendarIntervals.ResolveTimeZone(timeZoneId);
+        var resolvedGrain = CalendarIntervals.ResolveGrain(timeFrom, timeTo, grain);
         var entities = await query.ToListAsync(ct);
-        return entities.GroupByIntervals(e => e.FinishedAt, timeFrom, timeTo, numberOfIntervals.Value)
+        return entities.GroupByCalendarIntervals(e => e.FinishedAt, timeFrom, timeTo, resolvedGrain, timeZone)
             .Select(e => new LlmUsageInterval
             {
-                StartTime = e.IntervalStart,
-                EndTime = e.IntervalEnd,
+                StartTime = e.StartTime,
+                EndTime = e.EndTime,
                 TotalCost = Money.ToRub(e.Items.Sum(u => u.CostMicroRub)),
+                InputTokens = e.Items.Sum(u => u.InputTokens),
+                OutputTokens = e.Items.Sum(u => u.OutputTokens),
                 TotalRequests = e.Items.Sum(u => u.TotalRequests),
             })
             .ToList();

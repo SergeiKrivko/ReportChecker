@@ -19,6 +19,6 @@ public interface ILlmUsageRepository
         DateTime timeTo, CancellationToken ct = default);
 
     public Task<IReadOnlyList<LlmUsageInterval>> GetTimeUsageAsync(Guid userId, DateTime timeFrom,
-        DateTime timeTo, Guid? modelId = null, Guid? reportId = null, int? numberOfIntervals = null,
-        CancellationToken ct = default);
+        DateTime timeTo, Guid? modelId = null, Guid? reportId = null,
+        LlmUsageIntervalGrain? grain = null, string? timeZoneId = null, CancellationToken ct = default);
 }

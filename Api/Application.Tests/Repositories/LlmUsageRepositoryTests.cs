@@ -117,13 +117,13 @@ public class LlmUsageRepositoryTests
             {
                 Id = Guid.NewGuid(), ModelId = _modelId, ReportId = _reportId,
                 Type = LlmUsageType.Other, FinishedAt = DateTime.UtcNow,
-                CostMicroRub = 1_000_000, TotalRequests = 1,
+                InputTokens = 100, OutputTokens = 40, CostMicroRub = 1_000_000, TotalRequests = 1,
             },
             new LlmUsageEntity
             {
                 Id = Guid.NewGuid(), ModelId = _modelId, ReportId = _reportId,
                 Type = LlmUsageType.Other, FinishedAt = DateTime.UtcNow,
-                CostMicroRub = 250_000, TotalRequests = 3,
+                InputTokens = 20, OutputTokens = 5, CostMicroRub = 250_000, TotalRequests = 3,
             });
         await _context.SaveChangesAsync();
         _context.ChangeTracker.Clear();
@@ -136,7 +136,81 @@ public class LlmUsageRepositoryTests
         statistics[0].ModelId.Should().Be(_modelId);
         statistics[0].ReportId.Should().Be(_reportId);
         statistics[0].TotalCost.Should().Be(1.25m);
+        statistics[0].InputTokens.Should().Be(120);
+        statistics[0].OutputTokens.Should().Be(45);
         statistics[0].TotalRequests.Should().Be(4);
+    }
+
+    [Test]
+    public async Task GetTimeUsageAsync_GroupsByLocalDayAndSumsTokens()
+    {
+        // 10 марта по Москве: 00:00–23:59 (UTC+3, без перехода на летнее время).
+        var dayStartUtc = new DateTime(2026, 3, 9, 21, 0, 0, DateTimeKind.Utc);
+        var dayEndUtc = new DateTime(2026, 3, 10, 21, 0, 0, DateTimeKind.Utc);
+        AddUsage(new DateTime(2026, 3, 10, 7, 0, 0, DateTimeKind.Utc), input: 10, output: 6, microRub: 1_000_000);
+        AddUsage(new DateTime(2026, 3, 10, 20, 30, 0, DateTimeKind.Utc), input: 5, output: 3, microRub: 750_000);
+        // 00:30 следующего дня по Москве — уже вне промежутка.
+        AddUsage(new DateTime(2026, 3, 10, 21, 30, 0, DateTimeKind.Utc), input: 100, output: 100, microRub: 9_000_000);
+        await _context.SaveChangesAsync();
+        _context.ChangeTracker.Clear();
+
+        var repository = new LlmUsageRepository(_context);
+        var intervals = await repository.GetTimeUsageAsync(_userId, dayStartUtc, dayEndUtc,
+            grain: LlmUsageIntervalGrain.Day, timeZoneId: "Europe/Moscow");
+
+        intervals.Should().ContainSingle();
+        intervals[0].StartTime.Should().Be(dayStartUtc);
+        intervals[0].EndTime.Should().Be(dayEndUtc);
+        intervals[0].InputTokens.Should().Be(15);
+        intervals[0].OutputTokens.Should().Be(9);
+        intervals[0].TotalCost.Should().Be(1.75m);
+        intervals[0].TotalRequests.Should().Be(2);
+    }
+
+    [Test]
+    public async Task GetTimeUsageAsync_GroupsByWeekFromMonday()
+    {
+        // 4 марта 2026 — среда; столбцы должны начинаться с понедельника 2 марта.
+        var rangeStartUtc = new DateTime(2026, 3, 3, 21, 0, 0, DateTimeKind.Utc);
+        var rangeEndUtc = new DateTime(2026, 3, 15, 21, 0, 0, DateTimeKind.Utc);
+        AddUsage(new DateTime(2026, 3, 4, 7, 0, 0, DateTimeKind.Utc), input: 10, output: 2, microRub: 500_000);
+        AddUsage(new DateTime(2026, 3, 8, 20, 0, 0, DateTimeKind.Utc), input: 20, output: 4, microRub: 500_000);
+        AddUsage(new DateTime(2026, 3, 8, 21, 10, 0, DateTimeKind.Utc), input: 70, output: 30, microRub: 2_000_000);
+        await _context.SaveChangesAsync();
+        _context.ChangeTracker.Clear();
+
+        var repository = new LlmUsageRepository(_context);
+        var intervals = await repository.GetTimeUsageAsync(_userId, rangeStartUtc, rangeEndUtc,
+            grain: LlmUsageIntervalGrain.Week, timeZoneId: "Europe/Moscow");
+
+        intervals.Should().HaveCount(2);
+        intervals[0].StartTime.Should().Be(new DateTime(2026, 3, 1, 21, 0, 0, DateTimeKind.Utc));
+        intervals[0].InputTokens.Should().Be(30);
+        intervals[0].TotalCost.Should().Be(1m);
+        intervals[1].StartTime.Should().Be(new DateTime(2026, 3, 8, 21, 0, 0, DateTimeKind.Utc));
+        intervals[1].InputTokens.Should().Be(70);
+        intervals[1].OutputTokens.Should().Be(30);
+    }
+
+    [Test]
+    public async Task GetTimeUsageAsync_ResolvesHourGrainForSingleDay()
+    {
+        var dayStartUtc = new DateTime(2026, 3, 9, 21, 0, 0, DateTimeKind.Utc);
+        var dayEndUtc = new DateTime(2026, 3, 10, 21, 0, 0, DateTimeKind.Utc);
+        // 14:30 по Москве — четырнадцатый час суток.
+        AddUsage(new DateTime(2026, 3, 10, 11, 30, 0, DateTimeKind.Utc), input: 12, output: 8, microRub: 400_000);
+        await _context.SaveChangesAsync();
+        _context.ChangeTracker.Clear();
+
+        var repository = new LlmUsageRepository(_context);
+        var intervals = await repository.GetTimeUsageAsync(_userId, dayStartUtc, dayEndUtc,
+            timeZoneId: "Europe/Moscow");
+
+        intervals.Should().HaveCount(24);
+        intervals[0].StartTime.Should().Be(dayStartUtc);
+        intervals[14].StartTime.Should().Be(new DateTime(2026, 3, 10, 11, 0, 0, DateTimeKind.Utc));
+        intervals[14].InputTokens.Should().Be(12);
+        intervals.Take(14).Should().OnlyContain(e => e.InputTokens == 0 && e.TotalCost == 0);
     }
 
     [Test]
@@ -220,6 +294,22 @@ public class LlmUsageRepositoryTests
 
         (await ReadColumnNamesAsync("LlmUsages", connection)).Should().NotContain("TotalTokens");
         (await ReadColumnNamesAsync("SubscriptionPlans", connection)).Should().NotContain("TokensLimit");
+    }
+
+    private void AddUsage(DateTime finishedAt, int input, int output, long microRub, int requests = 1)
+    {
+        _context.LlmUsages.Add(new LlmUsageEntity
+        {
+            Id = Guid.NewGuid(),
+            ModelId = _modelId,
+            ReportId = _reportId,
+            Type = LlmUsageType.Other,
+            FinishedAt = finishedAt,
+            InputTokens = input,
+            OutputTokens = output,
+            CostMicroRub = microRub,
+            TotalRequests = requests,
+        });
     }
 
     private async Task<List<string>> ReadColumnNamesAsync(string table, SqliteConnection? connection = null)

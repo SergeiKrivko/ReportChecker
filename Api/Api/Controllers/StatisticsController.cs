@@ -4,6 +4,7 @@ using ReportChecker.Abstractions;
 using ReportChecker.Api.Converters;
 using ReportChecker.Api.Dtos;
 using ReportChecker.Api.Extensions;
+using ReportChecker.Models;
 
 namespace ReportChecker.Api.Controllers;
 
@@ -32,14 +33,15 @@ public class StatisticsController(ILlmUsageRepository llmUsageRepository) : Cont
         [FromQuery(Name = "end")] DateTime? timeEnd = null,
         [FromQuery(Name = "report")] Guid? reportId = null,
         [FromQuery(Name = "model")] Guid? modelId = null,
-        [FromQuery(Name = "intervals")] int? numberOfIntervals = null,
+        [FromQuery(Name = "grain")] LlmUsageIntervalGrain? grain = null,
+        [FromQuery(Name = "tz")] string? timeZoneId = null,
         CancellationToken ct = default)
     {
         var userId = User.UserId;
         timeEnd ??= DateTime.UtcNow;
         timeStart ??= timeEnd.Value.AddDays(-30);
         var usage = await llmUsageRepository.GetTimeUsageAsync(userId, timeStart.Value, timeEnd.Value, modelId,
-            reportId, numberOfIntervals, ct);
+            reportId, grain, timeZoneId, ct);
         return Ok(usage.Select(e => e.ToDto()));
     }
 }

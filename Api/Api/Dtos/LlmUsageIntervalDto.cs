@@ -11,5 +11,11 @@ public class LlmUsageIntervalDto
     /// <summary>Устаревшее поле: те же деньги в единицах 0,0001 ₽. Оставлено для старых клиентов.</summary>
     public int TotalTokens { get; init; }
 
+    /// <summary>Сумма входных токенов.</summary>
+    public int InputTokens { get; init; }
+
+    /// <summary>Сумма выходных токенов.</summary>
+    public int OutputTokens { get; init; }
+
     public required int TotalRequests { get; init; }
 }
