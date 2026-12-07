@@ -6311,6 +6311,8 @@ export interface ICreateInstructionTaskSchema {
 export class CreateLlmModelSchema implements ICreateLlmModelSchema {
     displayName!: string | undefined;
     modelKey!: string | undefined;
+    inputPriceRubPerMillion?: number;
+    outputPriceRubPerMillion?: number;
     inputCoefficient?: number;
     outputCoefficient?: number;
     defaultReasoningLevel?: LlmReasoningEffort;
@@ -6329,6 +6331,8 @@ export class CreateLlmModelSchema implements ICreateLlmModelSchema {
         if (_data) {
             this.displayName = _data["displayName"];
             this.modelKey = _data["modelKey"];
+            this.inputPriceRubPerMillion = _data["inputPriceRubPerMillion"];
+            this.outputPriceRubPerMillion = _data["outputPriceRubPerMillion"];
             this.inputCoefficient = _data["inputCoefficient"];
             this.outputCoefficient = _data["outputCoefficient"];
             this.defaultReasoningLevel = _data["defaultReasoningLevel"];
@@ -6347,6 +6351,8 @@ export class CreateLlmModelSchema implements ICreateLlmModelSchema {
         data = typeof data === 'object' ? data : {};
         data["displayName"] = this.displayName;
         data["modelKey"] = this.modelKey;
+        data["inputPriceRubPerMillion"] = this.inputPriceRubPerMillion;
+        data["outputPriceRubPerMillion"] = this.outputPriceRubPerMillion;
         data["inputCoefficient"] = this.inputCoefficient;
         data["outputCoefficient"] = this.outputCoefficient;
         data["defaultReasoningLevel"] = this.defaultReasoningLevel;
@@ -6358,6 +6364,8 @@ export class CreateLlmModelSchema implements ICreateLlmModelSchema {
 export interface ICreateLlmModelSchema {
     displayName: string | undefined;
     modelKey: string | undefined;
+    inputPriceRubPerMillion?: number;
+    outputPriceRubPerMillion?: number;
     inputCoefficient?: number;
     outputCoefficient?: number;
     defaultReasoningLevel?: LlmReasoningEffort;
@@ -7104,6 +7112,8 @@ export class LlmModel implements ILlmModel {
     id!: string;
     displayName!: string | undefined;
     modelKey!: string | undefined;
+    inputPriceRubPerMillion?: number;
+    outputPriceRubPerMillion?: number;
     inputCoefficient?: number;
     outputCoefficient?: number;
     defaultReasoningLevel?: LlmReasoningEffort;
@@ -7126,6 +7136,8 @@ export class LlmModel implements ILlmModel {
             this.id = _data["id"];
             this.displayName = _data["displayName"];
             this.modelKey = _data["modelKey"];
+            this.inputPriceRubPerMillion = _data["inputPriceRubPerMillion"];
+            this.outputPriceRubPerMillion = _data["outputPriceRubPerMillion"];
             this.inputCoefficient = _data["inputCoefficient"];
             this.outputCoefficient = _data["outputCoefficient"];
             this.defaultReasoningLevel = _data["defaultReasoningLevel"];
@@ -7148,6 +7160,8 @@ export class LlmModel implements ILlmModel {
         data["id"] = this.id;
         data["displayName"] = this.displayName;
         data["modelKey"] = this.modelKey;
+        data["inputPriceRubPerMillion"] = this.inputPriceRubPerMillion;
+        data["outputPriceRubPerMillion"] = this.outputPriceRubPerMillion;
         data["inputCoefficient"] = this.inputCoefficient;
         data["outputCoefficient"] = this.outputCoefficient;
         data["defaultReasoningLevel"] = this.defaultReasoningLevel;
@@ -7163,6 +7177,8 @@ export interface ILlmModel {
     id: string;
     displayName: string | undefined;
     modelKey: string | undefined;
+    inputPriceRubPerMillion?: number;
+    outputPriceRubPerMillion?: number;
     inputCoefficient?: number;
     outputCoefficient?: number;
     defaultReasoningLevel?: LlmReasoningEffort;

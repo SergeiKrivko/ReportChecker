@@ -41,8 +41,8 @@ export class AdminLlmModel implements OnInit {
   protected readonly control = new FormGroup({
     displayName: new FormControl<string>(""),
     modelKey: new FormControl<string>(""),
-    inputCoefficient: new FormControl<number>(1),
-    outputCoefficient: new FormControl<number>(1),
+    inputPriceRubPerMillion: new FormControl<number>(100),
+    outputPriceRubPerMillion: new FormControl<number>(100),
     defaultReasoningLevel: new FormControl<LlmReasoningEffort>(LlmReasoningEffort.Default),
     isRecommended: new FormControl<boolean>(false),
   });
@@ -52,8 +52,8 @@ export class AdminLlmModel implements OnInit {
     this.control.setValue({
       displayName: model.displayName ?? "",
       modelKey: model.modelKey!,
-      inputCoefficient: model.inputCoefficient ?? 1,
-      outputCoefficient: model.outputCoefficient ?? 1,
+      inputPriceRubPerMillion: model.inputPriceRubPerMillion ?? 100,
+      outputPriceRubPerMillion: model.outputPriceRubPerMillion ?? 100,
       defaultReasoningLevel: model.defaultReasoningLevel ?? LlmReasoningEffort.Default,
       isRecommended: model.isRecommended ?? false,
     });

@@ -234,8 +234,8 @@ const caseToEntity = (benchmarkCase: BenchmarkCase): BenchmarkCaseEntity => ({
 const modelToEntity = (model: LlmModel): LlmModelEntity => ({
   id: model.id,
   displayName: model.displayName,
-  inputCoefficient: model.inputCoefficient,
-  outputCoefficient: model.outputCoefficient,
+  inputPriceRubPerMillion: model.inputPriceRubPerMillion,
+  outputPriceRubPerMillion: model.outputPriceRubPerMillion,
 });
 
 /** Главный показатель прогона — доля найденных известных ошибок. */

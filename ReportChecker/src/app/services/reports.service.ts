@@ -215,8 +215,8 @@ const sourceInfoToEntity = (info: SourceInfo): SourceInfoEntity => ({
 const llmModelToEntity = (info: LlmModel): LlmModelEntity => ({
   id: info.id,
   displayName: info.displayName,
-  inputCoefficient: info.inputCoefficient,
-  outputCoefficient: info.outputCoefficient,
+  inputPriceRubPerMillion: info.inputPriceRubPerMillion,
+  outputPriceRubPerMillion: info.outputPriceRubPerMillion,
   defaultReasoningLevel: info.defaultReasoningLevel ?? LlmReasoningEffort.Default,
   isRecommended: info.isRecommended ?? false,
 });

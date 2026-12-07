@@ -46,8 +46,8 @@ export class AdminModelsPage implements OnInit, OnDestroy {
     this.apiClient.modelsPOST(CreateLlmModelSchema.fromJS({
       displayName: "Новая модель",
       modelKey: "model-key",
-      inputCoefficient: 1,
-      outputCoefficient: 1
+      inputPriceRubPerMillion: 100,
+      outputPriceRubPerMillion: 100
     })).pipe(
       switchMap(() => this.loadModels()),
       takeUntilDestroyed(this.destroyRef),
