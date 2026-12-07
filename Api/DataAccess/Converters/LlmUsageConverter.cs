@@ -15,7 +15,7 @@ public static class LlmUsageConverter
             FinishedAt = entity.FinishedAt,
             InputTokens = entity.InputTokens,
             OutputTokens = entity.OutputTokens,
-            CostRub = Money.ToRub(entity.CostMicroRub ?? Money.FromLegacyUnits(entity.TotalTokens)),
+            CostRub = Money.ToRub(entity.CostMicroRub),
             TotalRequests = entity.TotalRequests,
         };
     }

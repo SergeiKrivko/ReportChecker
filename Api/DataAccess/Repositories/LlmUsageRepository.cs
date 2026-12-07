@@ -31,7 +31,7 @@ public class LlmUsageRepository(ReportCheckerDbContext dbContext) : ILlmUsageRep
             .Where(e => e.FinishedAt > startsAt)
             .Include(e => e.Report)
             .Where(e => e.Report.OwnerId == userId)
-            .SumAsync(e => e.CostMicroRub ?? e.TotalTokens * 100L, ct);
+            .SumAsync(e => e.CostMicroRub, ct);
         return Money.ToRub(totalMicroRub);
     }
 
@@ -49,8 +49,6 @@ public class LlmUsageRepository(ReportCheckerDbContext dbContext) : ILlmUsageRep
             InputTokens = usage.InputTokens,
             OutputTokens = usage.OutputTokens,
             CostMicroRub = costMicroRub,
-            // Пишем и старую колонку: при откате API на предыдущий образ расход не потеряется.
-            TotalTokens = Money.ToLegacyUnits(costMicroRub),
             TotalRequests = usage.TotalRequests,
         };
         await dbContext.LlmUsages.AddAsync(entity, ct);
@@ -69,7 +67,7 @@ public class LlmUsageRepository(ReportCheckerDbContext dbContext) : ILlmUsageRep
             .Select(e => new
             {
                 ModelId = e.Key,
-                MicroRub = e.Sum(u => u.CostMicroRub ?? u.TotalTokens * 100L),
+                MicroRub = e.Sum(u => u.CostMicroRub),
             })
             .ToListAsync(ct);
         return rows.ToDictionary(e => e.ModelId, e => Money.ToRub(e.MicroRub));
@@ -86,7 +84,7 @@ public class LlmUsageRepository(ReportCheckerDbContext dbContext) : ILlmUsageRep
             .Select(e => new
             {
                 ReportId = e.Key,
-                MicroRub = e.Sum(u => u.CostMicroRub ?? u.TotalTokens * 100L),
+                MicroRub = e.Sum(u => u.CostMicroRub),
             })
             .ToListAsync(ct);
         return rows.ToDictionary(e => e.ReportId, e => Money.ToRub(e.MicroRub));
@@ -104,7 +102,7 @@ public class LlmUsageRepository(ReportCheckerDbContext dbContext) : ILlmUsageRep
             {
                 e.Key.ModelId,
                 e.Key.ReportId,
-                MicroRub = e.Sum(u => u.CostMicroRub ?? u.TotalTokens * 100L),
+                MicroRub = e.Sum(u => u.CostMicroRub),
                 TotalRequests = e.Sum(u => u.TotalRequests),
             })
             .ToListAsync(ct);
@@ -138,7 +136,7 @@ public class LlmUsageRepository(ReportCheckerDbContext dbContext) : ILlmUsageRep
             {
                 StartTime = e.IntervalStart,
                 EndTime = e.IntervalEnd,
-                TotalCost = Money.ToRub(e.Items.Sum(u => u.CostMicroRub ?? u.TotalTokens * 100L)),
+                TotalCost = Money.ToRub(e.Items.Sum(u => u.CostMicroRub)),
                 TotalRequests = e.Items.Sum(u => u.TotalRequests),
             })
             .ToList();

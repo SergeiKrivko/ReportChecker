@@ -17,8 +17,7 @@ public class LlmUsageConfiguration : IEntityTypeConfiguration<LlmUsageEntity>
         builder.Property(e => e.FinishedAt).IsRequired();
         builder.Property(e => e.InputTokens).IsRequired();
         builder.Property(e => e.OutputTokens).IsRequired();
-        builder.Property(e => e.CostMicroRub);
-        builder.Property(e => e.TotalTokens).IsRequired();
+        builder.Property(e => e.CostMicroRub).IsRequired();
         builder.Property(e => e.TotalRequests).IsRequired();
     }
 }

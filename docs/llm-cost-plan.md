@@ -1,6 +1,6 @@
 # План: хранить стоимость LLM в деньгах, а не в «токенах»
 
-Статус: фаза 1 реализована (2026-12-07). Фазы 2–3 — по плану ниже.
+Статус: фазы 1–2 реализованы в коде (2026-12-07). Фаза 3 — по плану ниже.
 Дата: 2026-12-07.
 
 ## 0. Коротко
@@ -130,11 +130,11 @@ LlmUsages
   OutputTokens       int          реальные токены ответа           (без изменений)
   TotalRequests      int          число запросов                   (без изменений)
   CostMicroRub       bigint NULL  стоимость, микрорубли            (новое, = TotalTokens * 100)
-  TotalTokens        int          legacy-единицы 0,0001 ₽          (удалить в фазе 2)
+  TotalTokens        int          legacy-единицы 0,0001 ₽          (удалена в фазе 2)
 
 SubscriptionPlans
   CostLimitMicroRub  bigint NULL  лимит стоимости, микрорубли      (новое, = TokensLimit * 100)
-  TokensLimit        int          legacy-единицы                   (удалить в фазе 2)
+  TokensLimit        int          legacy-единицы                   (удалена в фазе 2)
   ReportsLimit       int          без изменений
 
 LlmModels                          (фаза 3, опционально)
@@ -331,6 +331,9 @@ TotalTokens  = Money.ToLegacyUnits(CostMicroRub),     // для отката и 
 
 ## 7. Фаза 2 — сжатие (следующий релиз)
 
+Статус: сделано в коде (2026-12-07), миграция `LlmCostContract`; выкат — отдельный шаг,
+после бэкапа и «отлёжки» фазы 1.
+
 1. Проверить, что `CostMicroRub IS NOT NULL` и `CostLimitMicroRub IS NOT NULL` для всех строк
    (после релиза фазы 1 + суток работы):
 
@@ -339,14 +342,23 @@ SELECT count(*) FROM "LlmUsages" WHERE "CostMicroRub" IS NULL;
 SELECT count(*) FROM "SubscriptionPlans" WHERE "CostLimitMicroRub" IS NULL;
 ```
 
+На момент реализации снимок production (2026-12-07): образ API от 2026-11-21, последняя
+миграция `GoogleDriveSources`, 201 строка в `LlmUsages` на 576 789 единиц, `CostMicroRub`
+ещё нет. Поэтому миграция `LlmCostContract` перед `SET NOT NULL` повторно добирает `NULL`
+из `TotalTokens * 100`: она безопасна и при выкате сразу двух фаз одним образом, и когда
+строку успел записать ещё работающий старый API.
+
 2. Миграция `LlmCostContract`:
    * `ALTER COLUMN SET NOT NULL` для обеих новых колонок;
    * `DROP COLUMN "TotalTokens"` и `DROP COLUMN "TokensLimit"`;
-   * модель коэффициентов — по решению по §5.3.
+   * модель коэффициентов — по решению по §5.3 (осталась на фазу 3).
 3. Код: убрать dual-write и legacy-колонки из сущностей; API-поля `totalTokens`/`tokensLimit`
    оставить вычисляемыми (они больше не опираются на БД).
 4. Перед выкатом — бэкап: откат образа на версию до фазы 2 после `DROP COLUMN` невозможен.
    Поэтому фаза 2 — только после «отлёжки» фазы 1 и с подтверждённым бэкапом.
+   `Down()` миграции восстанавливает исторические колонки как `CostMicroRub / 100`
+   (с насыщением по `int.MaxValue`) — этого достаточно, чтобы предыдущий образ API
+   запустился, но не чтобы вернуть точность, потерянную при удалении колонок.
 
 ---
 
@@ -433,7 +445,7 @@ SELECT count(*) FROM "SubscriptionPlans" WHERE "CostLimitMicroRub" IS NULL;
 | 1 | Хелпер `Money`, миграция A, сущности/конфиги, репозиторий с dual-write и fallback, тесты backfill/сумм | ✅ сделано: миграция `LlmCostStorage`, тесты зелёные |
 | 2 | `SubscriptionService` (`Limit<decimal>`, скидка, free-config), DTO и контроллеры (аддитивные поля), создание/обновление планов | ✅ сделано: старые поля сохранены, новые отдаются |
 | 3 | Регенерация `Shared/ApiClient` и web `api-client.ts`, подписи «кредиты» в web/Studio (опционально) | UI показывает прежние числа |
-| 4 | Фаза 2: проверки, `NOT NULL`, `DROP COLUMN`, бэкап | суммы совпадают, откат не требуется |
+| 4 | Фаза 2: проверки, `NOT NULL`, `DROP COLUMN`, бэкап | ✅ сделано: миграция `LlmCostContract`, суммы проверены на PostgreSQL |
 | 5 | Фаза 3: коэффициенты → цены за 1M, админка моделей | в API нет «единиц на токен» |
 
 После согласования плана сессии 1–2 можно сделать одним PR: они не меняют поведение

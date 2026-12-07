@@ -39,7 +39,7 @@ namespace Application.Tests.Services
 
             _context = new ReportCheckerDbContext(options);
 
-            await _context.Database.MigrateAsync("20261207062955_LlmCostStorage");
+            await _context.Database.MigrateAsync("20261207064838_LlmCostContract");
 
             // Initialize repositories with real DbContext
             _userSubscriptionRepository = new UserSubscriptionRepository(_context);

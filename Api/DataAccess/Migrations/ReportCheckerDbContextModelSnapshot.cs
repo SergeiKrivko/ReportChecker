@@ -632,7 +632,7 @@ namespace ReportChecker.DataAccess.Migrations
                         .ValueGeneratedOnAdd()
                         .HasColumnType("uuid");
 
-                    b.Property<long?>("CostMicroRub")
+                    b.Property<long>("CostMicroRub")
                         .HasColumnType("bigint");
 
                     b.Property<DateTime>("FinishedAt")
@@ -651,9 +651,6 @@ namespace ReportChecker.DataAccess.Migrations
                         .HasColumnType("uuid");
 
                     b.Property<int>("TotalRequests")
-                        .HasColumnType("integer");
-
-                    b.Property<int>("TotalTokens")
                         .HasColumnType("integer");
 
                     b.Property<int>("Type")
@@ -937,7 +934,7 @@ namespace ReportChecker.DataAccess.Migrations
                         .ValueGeneratedOnAdd()
                         .HasColumnType("uuid");
 
-                    b.Property<long?>("CostLimitMicroRub")
+                    b.Property<long>("CostLimitMicroRub")
                         .HasColumnType("bigint");
 
                     b.Property<DateTime>("CreatedAt")
@@ -957,9 +954,6 @@ namespace ReportChecker.DataAccess.Migrations
                         .HasColumnType("text");
 
                     b.Property<int>("ReportsLimit")
-                        .HasColumnType("integer");
-
-                    b.Property<int>("TokensLimit")
                         .HasColumnType("integer");
 
                     b.HasKey("Id");

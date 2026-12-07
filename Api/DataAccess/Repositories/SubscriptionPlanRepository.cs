@@ -13,7 +13,7 @@ public class SubscriptionPlanRepository(ReportCheckerDbContext dbContext) : ISub
         var entities = await dbContext.SubscriptionPlans
             .Where(e => e.DeletedAt == null)
             .Include(e => e.Offers)
-            .OrderBy(e => e.CostLimitMicroRub ?? e.TokensLimit * 100L)
+            .OrderBy(e => e.CostLimitMicroRub)
             .ToListAsync(ct);
         return entities.Select(e => e.ToDomain()).ToList();
     }
@@ -39,8 +39,6 @@ public class SubscriptionPlanRepository(ReportCheckerDbContext dbContext) : ISub
             Name = name,
             Description = description,
             CostLimitMicroRub = costLimitMicroRub,
-            // Дублируем в старую колонку: откат API на предыдущий образ продолжит видеть лимит.
-            TokensLimit = Money.ToLegacyUnits(costLimitMicroRub),
             ReportsLimit = reportsLimit,
             IsHidden = isHidden,
             CreatedAt = DateTime.UtcNow,
@@ -57,14 +55,12 @@ public class SubscriptionPlanRepository(ReportCheckerDbContext dbContext) : ISub
         CancellationToken ct = default)
     {
         var costLimitMicroRub = Money.ToMicroRub(costLimit);
-        var legacyUnits = Money.ToLegacyUnits(costLimitMicroRub);
         var count = await dbContext.SubscriptionPlans
             .Where(e => e.Id == id)
             .ExecuteUpdateAsync(p => p
                     .SetProperty(e => e.Name, name)
                     .SetProperty(e => e.Description, description)
                     .SetProperty(e => e.CostLimitMicroRub, costLimitMicroRub)
-                    .SetProperty(e => e.TokensLimit, legacyUnits)
                     .SetProperty(e => e.ReportsLimit, reportsLimit)
                     .SetProperty(e => e.IsHidden, isHidden)
                 , ct);

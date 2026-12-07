@@ -12,7 +12,8 @@ namespace Application.Tests.Repositories;
 [TestFixture]
 public class LlmUsageRepositoryTests
 {
-    private const string LatestMigration = "20261207062955_LlmCostStorage";
+    private const string LatestMigration = "20261207064838_LlmCostContract";
+    private const string ExpandMigration = "20261207062955_LlmCostStorage";
 
     private SqliteConnection _connection = null!;
     private ReportCheckerDbContext _context = null!;
@@ -60,23 +61,20 @@ public class LlmUsageRepositoryTests
     }
 
     [Test]
-    public async Task GetTotalCostAsync_ReadsLegacyRowsThroughFallback()
+    public async Task GetTotalCostAsync_SumsMicroRubExactly()
     {
         _context.LlmUsages.AddRange(
-            // Строка, записанная старым образом: CostMicroRub ещё NULL, деньги лежат в TotalTokens.
             new LlmUsageEntity
             {
                 Id = Guid.NewGuid(), ModelId = _modelId, ReportId = _reportId,
                 Type = LlmUsageType.Other, FinishedAt = DateTime.UtcNow,
-                InputTokens = 10, OutputTokens = 5, TotalTokens = 1234, TotalRequests = 1,
+                InputTokens = 10, OutputTokens = 5, CostMicroRub = 1_000_000, TotalRequests = 1,
             },
-            // Строка, записанная новым образом: 2,5 ₽.
             new LlmUsageEntity
             {
                 Id = Guid.NewGuid(), ModelId = _modelId, ReportId = _reportId,
                 Type = LlmUsageType.Other, FinishedAt = DateTime.UtcNow,
-                InputTokens = 10, OutputTokens = 5, TotalTokens = 25000, TotalRequests = 1,
-                CostMicroRub = 2_500_000,
+                InputTokens = 10, OutputTokens = 5, CostMicroRub = 2_500_000, TotalRequests = 1,
             });
         await _context.SaveChangesAsync();
         _context.ChangeTracker.Clear();
@@ -84,11 +82,11 @@ public class LlmUsageRepositoryTests
         var repository = new LlmUsageRepository(_context);
         var total = await repository.GetTotalCostAsync(_userId, DateTime.UtcNow.AddDays(-1));
 
-        total.Should().Be(0.1234m + 2.5m);
+        total.Should().Be(3.5m);
     }
 
     [Test]
-    public async Task CreateUsageAsync_WritesBothLegacyAndCostColumns()
+    public async Task CreateUsageAsync_WritesExactMicroRub()
     {
         var repository = new LlmUsageRepository(_context);
         var usageId = await repository.CreateUsageAsync(new LlmUsage
@@ -106,9 +104,9 @@ public class LlmUsageRepositoryTests
 
         var entity = await _context.LlmUsages.SingleAsync(e => e.Id == usageId);
         entity.CostMicroRub.Should().Be(1_234_567);
-        entity.TotalTokens.Should().Be(12_345);
         entity.InputTokens.Should().Be(100);
         entity.OutputTokens.Should().Be(50);
+        entity.TotalRequests.Should().Be(2);
     }
 
     [Test]
@@ -119,13 +117,13 @@ public class LlmUsageRepositoryTests
             {
                 Id = Guid.NewGuid(), ModelId = _modelId, ReportId = _reportId,
                 Type = LlmUsageType.Other, FinishedAt = DateTime.UtcNow,
-                CostMicroRub = 1_000_000, TotalTokens = 10000, TotalRequests = 1,
+                CostMicroRub = 1_000_000, TotalRequests = 1,
             },
             new LlmUsageEntity
             {
                 Id = Guid.NewGuid(), ModelId = _modelId, ReportId = _reportId,
                 Type = LlmUsageType.Other, FinishedAt = DateTime.UtcNow,
-                CostMicroRub = 250_000, TotalTokens = 2500, TotalRequests = 3,
+                CostMicroRub = 250_000, TotalRequests = 3,
             });
         await _context.SaveChangesAsync();
         _context.ChangeTracker.Clear();
@@ -142,7 +140,7 @@ public class LlmUsageRepositoryTests
     }
 
     [Test]
-    public async Task SubscriptionPlanRepository_WritesBothCostAndLegacyLimits()
+    public async Task SubscriptionPlanRepository_StoresCostLimitInMicroRub()
     {
         var plans = new SubscriptionPlanRepository(_context);
         var planId = await plans.CreatePlanAsync("Go", null, 40m, 10, false);
@@ -150,18 +148,26 @@ public class LlmUsageRepositoryTests
 
         var created = await _context.SubscriptionPlans.SingleAsync(e => e.Id == planId);
         created.CostLimitMicroRub.Should().Be(40_000_000);
-        created.TokensLimit.Should().Be(400_000);
 
         (await plans.UpdatePlanAsync(planId, "Go", null, 55.5m, 10, false)).Should().BeTrue();
         _context.ChangeTracker.Clear();
 
         var updated = await _context.SubscriptionPlans.SingleAsync(e => e.Id == planId);
         updated.CostLimitMicroRub.Should().Be(55_500_000);
-        updated.TokensLimit.Should().Be(555_000);
     }
 
     [Test]
-    public async Task Migration_BackfillsPlanCostLimitFromLegacyUnits()
+    public async Task Schema_AfterContractMigration_HasNoLegacyColumns()
+    {
+        var usageColumns = await ReadColumnNamesAsync("LlmUsages");
+        var planColumns = await ReadColumnNamesAsync("SubscriptionPlans");
+
+        usageColumns.Should().Contain("CostMicroRub").And.NotContain("TotalTokens");
+        planColumns.Should().Contain("CostLimitMicroRub").And.NotContain("TokensLimit");
+    }
+
+    [Test]
+    public async Task Migration_ContractBackfillsCostFromLegacyUnitsAndDropsColumns()
     {
         await using var connection = new SqliteConnection("Filename=:memory:");
         await connection.OpenAsync();
@@ -169,18 +175,62 @@ public class LlmUsageRepositoryTests
             .UseSqlite(connection)
             .Options);
 
-        // Сначала — схема до миграции, затем строка в исторических единицах и миграция.
-        await context.Database.MigrateAsync("20260430100526_Payments");
+        var reportId = Guid.NewGuid();
+        var modelId = Guid.NewGuid();
+        var usageId = Guid.NewGuid();
         var planId = Guid.NewGuid();
+
+        // Схема фазы 1 (расширение), затем данные «как их пишет старый образ API»:
+        // деньги только в исторических единицах, CostMicroRub ещё NULL.
+        await context.Database.MigrateAsync(ExpandMigration);
+        context.Reports.Add(new ReportEntity
+        {
+            ReportId = reportId,
+            OwnerId = Guid.NewGuid(),
+            SourceProvider = "Local",
+            Format = "Latex",
+            CreatedAt = DateTime.UtcNow,
+        });
+        context.LlmModels.Add(new LlmModelEntity
+        {
+            Id = modelId,
+            DisplayName = "Test model",
+            ModelKey = "test/model",
+            CreatedAt = DateTime.UtcNow,
+        });
+        await context.SaveChangesAsync();
+        context.ChangeTracker.Clear();
         await context.Database.ExecuteSqlRawAsync("""
             INSERT INTO "SubscriptionPlans" ("Id", "Name", "Description", "TokensLimit", "ReportsLimit", "IsHidden", "CreatedAt", "DeletedAt")
             VALUES ({0}, 'Go', NULL, 400000, 10, 0, {1}, NULL)
             """, planId, DateTime.UtcNow);
-        await context.Database.MigrateAsync(LatestMigration);
+        await context.Database.ExecuteSqlRawAsync("""
+            INSERT INTO "LlmUsages" ("Id", "ModelId", "ReportId", "Type", "FinishedAt", "InputTokens", "OutputTokens", "TotalTokens", "TotalRequests", "CostMicroRub")
+            VALUES ({0}, {1}, {2}, 0, {3}, 10, 5, 576789, 1, NULL)
+            """, usageId, modelId, reportId, DateTime.UtcNow);
 
+        await context.Database.MigrateAsync(LatestMigration);
         context.ChangeTracker.Clear();
+
+        var usage = await context.LlmUsages.SingleAsync(e => e.Id == usageId);
+        usage.CostMicroRub.Should().Be(57_678_900);
+
         var plan = await context.SubscriptionPlans.SingleAsync(e => e.Id == planId);
         plan.CostLimitMicroRub.Should().Be(40_000_000);
-        plan.TokensLimit.Should().Be(400_000);
+
+        (await ReadColumnNamesAsync("LlmUsages", connection)).Should().NotContain("TotalTokens");
+        (await ReadColumnNamesAsync("SubscriptionPlans", connection)).Should().NotContain("TokensLimit");
+    }
+
+    private async Task<List<string>> ReadColumnNamesAsync(string table, SqliteConnection? connection = null)
+    {
+        var conn = connection ?? _connection;
+        await using var command = conn.CreateCommand();
+        command.CommandText = $"SELECT name FROM pragma_table_info('{table}')";
+        var columns = new List<string>();
+        await using var reader = await command.ExecuteReaderAsync();
+        while (await reader.ReadAsync())
+            columns.Add(reader.GetString(0));
+        return columns;
     }
 }

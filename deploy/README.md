@@ -137,3 +137,16 @@ OAuth-клиент для провайдера `google` в Avalux Auth:
   `https://reportchecker-api.reportchecker.ru` (или оставить после переключения DNS);
 - в Avalux Auth в `RedirectUrls` приложения ReportChecker добавить
   `https://reportchecker-ui.reportchecker.ru/auth/callback`.
+## Миграции БД и бэкап
+
+Миграции EF применяются автоматически при старте API (`Program.cs`, `Database.MigrateAsync()`),
+поэтому выкат нового образа сразу меняет схему. Бэкап перед выкатом:
+
+```bash
+docker exec reportchecker-postgres pg_dump -U "$DB__USER" -d "$DB__NAME" -Fc > reportchecker-$(date +%F).dump
+```
+
+Версии до миграции `20261207064838_LlmCostContract` (сжатие фазы 2) читают и пишут колонки
+`LlmUsages.TotalTokens` и `SubscriptionPlans.TokensLimit`; миграция их удаляет. После неё
+откат образа API на такую версию невозможен без восстановления дампа — поэтому бэкап перед
+этим выкатом обязателен. `Down()` миграции колонки вернёт, но только как `CostMicroRub / 100`.

@@ -13,8 +13,7 @@ public class SubscriptionPlanConfiguration : IEntityTypeConfiguration<Subscripti
         builder.Property(e => e.Id).IsRequired();
         builder.Property(e => e.Name).IsRequired();
         builder.Property(e => e.Description);
-        builder.Property(e => e.CostLimitMicroRub);
-        builder.Property(e => e.TokensLimit).IsRequired();
+        builder.Property(e => e.CostLimitMicroRub).IsRequired();
         builder.Property(e => e.ReportsLimit).IsRequired();
         builder.Property(e => e.IsHidden).IsRequired();
         builder.Property(e => e.CreatedAt).IsRequired();
