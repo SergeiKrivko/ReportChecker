@@ -657,6 +657,27 @@ namespace Application.Tests.Services
         }
 
         [Test]
+        public async Task GetCostLimitAsync_ResetsEveryWeekOfLongSubscription()
+        {
+            // Arrange
+            var userId = Guid.NewGuid();
+            var (plan, _) = await CreateTestPlanAndOfferAsync("Basic", 100_000, 1, 100);
+            var now = DateTime.UtcNow;
+            // Подписка почти на месяц: лимит должен обновляться каждую неделю, а не один раз
+            await CreateActiveSubscriptionAsync(userId, plan.Id, 100, 100, now.AddDays(-16), now.AddDays(14));
+
+            await SeedUsageAsync(userId, now.AddDays(-15), 4); // первая неделя
+            await SeedUsageAsync(userId, now.AddDays(-10), 3); // вторая неделя
+            await SeedUsageAsync(userId, now.AddHours(-1), 2); // текущая неделя
+
+            // Act
+            var limit = await _service.GetCostLimitAsync(userId, CancellationToken.None);
+
+            // Assert: началась третья неделя, учтён только расход текущего периода
+            limit.Current.Should().Be(2);
+        }
+
+        [Test]
         public async Task GetResetLimitsTime_ForActiveSubscription_IsNextWeeklyBoundary()
         {
             // Arrange
