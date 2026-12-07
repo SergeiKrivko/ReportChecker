@@ -44,4 +44,15 @@ public static class Money
 
     public static decimal ToCredits(decimal rub, decimal rubPerCredit) =>
         rubPerCredit <= 0 ? 0 : rub / rubPerCredit;
+
+    /// <summary>
+    /// Устаревший «коэффициент модели» был производной той же единицы 0,0001 ₽:
+    /// <c>коэффициент = цена_за_1M / 100</c>. Оставлен только для обратной совместимости API.
+    /// </summary>
+    public static decimal PriceRubPerMillionFromLegacyCoefficient(double coefficient) =>
+        decimal.Round((decimal)(coefficient * 100d), 6);
+
+    /// <summary>Устаревший «коэффициент модели» из цены за 1M токенов (см. обратную функцию).</summary>
+    public static double LegacyCoefficientFromPriceRubPerMillion(decimal priceRubPerMillion) =>
+        (double)(priceRubPerMillion / 100m);
 }

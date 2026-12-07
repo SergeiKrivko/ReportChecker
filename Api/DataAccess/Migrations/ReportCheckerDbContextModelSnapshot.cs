@@ -608,6 +608,10 @@ namespace ReportChecker.DataAccess.Migrations
                     b.Property<double>("InputCoefficient")
                         .HasColumnType("double precision");
 
+                    b.Property<decimal?>("InputPriceRubPerMillion")
+                        .HasPrecision(18, 6)
+                        .HasColumnType("numeric(18,6)");
+
                     b.Property<bool>("IsRecommended")
                         .ValueGeneratedOnAdd()
                         .HasColumnType("boolean")
@@ -620,6 +624,10 @@ namespace ReportChecker.DataAccess.Migrations
 
                     b.Property<double>("OutputCoefficient")
                         .HasColumnType("double precision");
+
+                    b.Property<decimal?>("OutputPriceRubPerMillion")
+                        .HasPrecision(18, 6)
+                        .HasColumnType("numeric(18,6)");
 
                     b.HasKey("Id");
 

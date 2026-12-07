@@ -12,8 +12,12 @@ public static class LlmModelConverter
             Id = entity.Id,
             DisplayName = entity.DisplayName,
             ModelKey = entity.ModelKey,
-            InputCoefficient = entity.InputCoefficient,
-            OutputCoefficient = entity.OutputCoefficient,
+            // Строки, записанные образом API до фазы 3, цену не содержат — восстанавливаем
+            // её из устаревшего коэффициента, как это делала фаза 1 для денег.
+            InputPriceRubPerMillion = entity.InputPriceRubPerMillion ??
+                                      Money.PriceRubPerMillionFromLegacyCoefficient(entity.InputCoefficient),
+            OutputPriceRubPerMillion = entity.OutputPriceRubPerMillion ??
+                                       Money.PriceRubPerMillionFromLegacyCoefficient(entity.OutputCoefficient),
             DefaultReasoningLevel = entity.DefaultReasoningLevel,
             IsRecommended = entity.IsRecommended,
             CreatedAt = entity.CreatedAt,

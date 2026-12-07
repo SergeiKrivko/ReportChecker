@@ -14,6 +14,9 @@ public class LlmModelConfiguration : IEntityTypeConfiguration<LlmModelEntity>
         builder.Property(e => e.Id).IsRequired();
         builder.Property(e => e.DisplayName).IsRequired();
         builder.Property(e => e.ModelKey).IsRequired();
+        builder.Property(e => e.InputPriceRubPerMillion).HasPrecision(18, 6);
+        builder.Property(e => e.OutputPriceRubPerMillion).HasPrecision(18, 6);
+        // Устаревшие коэффициенты: только для отката образа API до фазы 3.
         builder.Property(e => e.InputCoefficient).IsRequired();
         builder.Property(e => e.OutputCoefficient).IsRequired();
         builder.Property(e => e.DefaultReasoningLevel).HasDefaultValue(LlmReasoningEffort.Default);

@@ -12,7 +12,7 @@ namespace Application.Tests.Repositories;
 [TestFixture]
 public class LlmUsageRepositoryTests
 {
-    private const string LatestMigration = "20261207064838_LlmCostContract";
+    private const string LatestMigration = "20261207071145_LlmModelPrices";
     private const string ExpandMigration = "20261207062955_LlmCostStorage";
 
     private SqliteConnection _connection = null!;
@@ -191,13 +191,13 @@ public class LlmUsageRepositoryTests
             Format = "Latex",
             CreatedAt = DateTime.UtcNow,
         });
-        context.LlmModels.Add(new LlmModelEntity
-        {
-            Id = modelId,
-            DisplayName = "Test model",
-            ModelKey = "test/model",
-            CreatedAt = DateTime.UtcNow,
-        });
+        // Модель вставляем сырым SQL: EF-модель уже содержит колонки фазы 3, которых на этом
+        // шаге миграций ещё нет.
+        await context.Database.ExecuteSqlRawAsync("""
+            INSERT INTO "LlmModels" ("Id", "DisplayName", "ModelKey", "InputCoefficient", "OutputCoefficient",
+                                     "DefaultReasoningLevel", "IsRecommended", "CreatedAt", "DeletedAt")
+            VALUES ({0}, 'Test model', 'test/model', 1, 1, 0, 0, {1}, NULL)
+            """, modelId, DateTime.UtcNow);
         await context.SaveChangesAsync();
         context.ChangeTracker.Clear();
         await context.Database.ExecuteSqlRawAsync("""

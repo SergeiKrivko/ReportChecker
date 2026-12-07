@@ -1,6 +1,7 @@
 # План: хранить стоимость LLM в деньгах, а не в «токенах»
 
-Статус: фазы 1–2 реализованы в коде (2026-12-07). Фаза 3 — по плану ниже.
+Статус: фазы 1–3 реализованы в коде (2026-12-07). Фаза 3 — цены моделей за 1M токенов;
+удаление устаревших колонок коэффициентов и регенерация клиентов — отдельными шагами (см. §7.1).
 Дата: 2026-12-07.
 
 ## 0. Коротко
@@ -137,10 +138,10 @@ SubscriptionPlans
   TokensLimit        int          legacy-единицы                   (удалена в фазе 2)
   ReportsLimit       int          без изменений
 
-LlmModels                          (фаза 3, опционально)
-  InputPriceRubPerMillion   decimal  цена за 1M input, ₽           (новое, = coefficient * 100)
-  OutputPriceRubPerMillion  decimal  цена за 1M output, ₽          (новое)
-  InputCoefficient/OutputCoefficient double  legacy                 (удалить позже)
+LlmModels
+  InputPriceRubPerMillion   decimal  цена за 1M input, ₽           (новое, фаза 3, = coefficient * 100)
+  OutputPriceRubPerMillion  decimal  цена за 1M output, ₽          (новое, фаза 3)
+  InputCoefficient/OutputCoefficient double  legacy                 (dual-write, удалить в фазе 4)
 ```
 
 Инварианты:
@@ -293,9 +294,18 @@ TotalTokens  = Money.ToLegacyUnits(CostMicroRub),     // для отката и 
 
 ### 5.3. Модели (фаза 3)
 
-Добавить `inputPriceRubPerMillion`/`outputPriceRubPerMillion` (`decimal`), оставив
-`inputCoefficient`/`outputCoefficient` как deprecated. Это уберёт последнюю производную
-«токеновой» единицы из API.
+Сделано: в `LlmModelDto` добавлены `inputPriceRubPerMillion`/`outputPriceRubPerMillion`
+(`decimal`, ₽ за 1M токенов) — основные поля. `inputCoefficient`/`outputCoefficient`
+остались как deprecated и **считаются из цены** (`цена / 100`), а не хранятся в API
+как отдельная шкала.
+
+`POST/PUT /api/v1/models` (`CreateLlmModelDto`): новые ценовые поля (`decimal?`) имеют
+приоритет; старые коэффициенты (`double?`) принимаются и переводятся в цену, только если
+цена не задана. В БД пишутся оба представления (dual-write) — ради отката образа API.
+
+`GET /api/v1/models` без `source=true` по-прежнему показывает цену провайдера
+(`LLmModelPrice`) — она актуальнее сохранённой; админка запрашивает `source=true`
+и видит/редактирует сохранённые в БД цены.
 
 ### 5.4. Совместимость
 
@@ -362,6 +372,27 @@ SELECT count(*) FROM "SubscriptionPlans" WHERE "CostLimitMicroRub" IS NULL;
 
 ---
 
+## 7.1. Фаза 3 — цены моделей за 1M токенов (сделано в коде, 2026-12-07)
+
+1. Миграция `LlmModelPrices`:
+   * `ADD COLUMN "InputPriceRubPerMillion" numeric(18,6) NULL`,
+     `ADD COLUMN "OutputPriceRubPerMillion" numeric(18,6) NULL`;
+   * backfill `= CAST("InputCoefficient" * 100 AS numeric(18,6))` (та же единица 0,0001 ₽:
+     коэффициент был ценой за 1M, делённой на 100);
+   * `Down()` удаляет только новые колонки — старый образ API продолжает работать.
+2. Код: домен `LlmModel` содержит только цены; сущность хранит цены + legacy-коэффициенты
+   с dual-write; чтение цены — `COALESCE`-логика в конвертере (`NULL` → коэффициент × 100),
+   чтобы строки, записанные образом API до фазы 3, не теряли цену.
+3. Тесты: `LlmModelRepositoryTests` (dual-write, fallback, backfill миграции),
+   `MoneyTests` (переводы цена ↔ коэффициент); пины миграций в тестах обновлены.
+4. UI: админка моделей вводит цены в ₽ за 1M (подписи «Цена запроса/ответа»),
+   бейдж модели в настройках отчёта показывает цены; сгенерированный веб-клиент
+   (`api-client.ts`) дополнен полями цен вручную (полная регенерация — сессия 3).
+
+Остаётся на потом: удалить устаревшие колонки `InputCoefficient`/`OutputCoefficient`
+(отдельная миграция после «отлёжки» фазы 3, как это было с `TotalTokens` в фазе 2)
+и регенерировать `Shared/ApiClient` вместе с web-клиентом.
+
 ## 8. Порядок выката
 
 1. **Фаза 1** (миграция A + код + API):
@@ -373,7 +404,8 @@ SELECT count(*) FROM "SubscriptionPlans" WHERE "CostLimitMicroRub" IS NULL;
    `Benchmarks__MaxParallelRuns`, а в репозитории — нет.
 3. **Фаза 2**: бэкап → миграция `LlmCostContract` → проверки сумм (см. §10) → через релиз
    удалить deprecated-поля API (или оставить, они дешёвые).
-4. **Фаза 3**: коэффициенты моделей → цены за 1M, обновление админки и подписей UI.
+4. **Фаза 3**: коэффициенты моделей → цены за 1M, обновление админки и подписей UI —
+   сделано в коде (миграция `LlmModelPrices`), выкат отдельным шагом.
 
 ---
 
@@ -446,7 +478,7 @@ SELECT count(*) FROM "SubscriptionPlans" WHERE "CostLimitMicroRub" IS NULL;
 | 2 | `SubscriptionService` (`Limit<decimal>`, скидка, free-config), DTO и контроллеры (аддитивные поля), создание/обновление планов | ✅ сделано: старые поля сохранены, новые отдаются |
 | 3 | Регенерация `Shared/ApiClient` и web `api-client.ts`, подписи «кредиты» в web/Studio (опционально) | UI показывает прежние числа |
 | 4 | Фаза 2: проверки, `NOT NULL`, `DROP COLUMN`, бэкап | ✅ сделано: миграция `LlmCostContract`, суммы проверены на PostgreSQL |
-| 5 | Фаза 3: коэффициенты → цены за 1M, админка моделей | в API нет «единиц на токен» |
+| 5 | Фаза 3: коэффициенты → цены за 1M, админка моделей | ✅ сделано: миграция `LlmModelPrices`, в API основные поля — цены, коэффициенты deprecated и вычисляются |
 
 После согласования плана сессии 1–2 можно сделать одним PR: они не меняют поведение
 пользователя и не требуют синхронного выката фронтенда.

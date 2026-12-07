@@ -53,4 +53,34 @@ public class MoneyTests
     {
         Money.ToCredits(40m, 0m).Should().Be(0);
     }
+
+    [TestCase(0, 0)]
+    [TestCase(1, 100)]
+    [TestCase(1.5, 150)]
+    [TestCase(0.15, 15)]
+    [TestCase(6, 600)]
+    public void LegacyCoefficient_ConvertsToPricePerMillion(double coefficient, decimal expectedPrice)
+    {
+        Money.PriceRubPerMillionFromLegacyCoefficient(coefficient).Should().Be(expectedPrice);
+    }
+
+    [TestCase(0, 0)]
+    [TestCase(100, 1)]
+    [TestCase(150, 1.5)]
+    [TestCase(15, 0.15)]
+    public void PricePerMillion_ConvertsToLegacyCoefficient(decimal price, double expectedCoefficient)
+    {
+        Money.LegacyCoefficientFromPriceRubPerMillion(price).Should().Be(expectedCoefficient);
+    }
+
+    [Test]
+    public void PriceAndCoefficient_Roundtrip()
+    {
+        foreach (var price in new[] { 0.15m, 1.5m, 42.5m, 600m, 12_345.6789m })
+        {
+            var coefficient = Money.LegacyCoefficientFromPriceRubPerMillion(price);
+            Money.PriceRubPerMillionFromLegacyCoefficient(coefficient)
+                .Should().BeApproximately(price, 0.000001m);
+        }
+    }
 }

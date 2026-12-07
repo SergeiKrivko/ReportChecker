@@ -39,7 +39,8 @@ public class ModelsController(ILlmModelRepository llmModelRepository, IAiHelperS
     public async Task<ActionResult<Guid>> CreateModelAsync(CreateLlmModelDto dto, CancellationToken ct = default)
     {
         var id = await llmModelRepository.CreateModelAsync(dto.DisplayName, dto.ModelKey,
-            dto.InputCoefficient, dto.OutputCoefficient, dto.DefaultReasoningLevel, dto.IsRecommended, ct);
+            dto.GetInputPriceRubPerMillion(), dto.GetOutputPriceRubPerMillion(),
+            dto.DefaultReasoningLevel, dto.IsRecommended, ct);
         return Ok(id);
     }
 
@@ -49,7 +50,8 @@ public class ModelsController(ILlmModelRepository llmModelRepository, IAiHelperS
         CancellationToken ct = default)
     {
         var res = await llmModelRepository.UpdateModelAsync(modelId, dto.DisplayName, dto.ModelKey,
-            dto.InputCoefficient, dto.OutputCoefficient, dto.DefaultReasoningLevel, dto.IsRecommended, ct);
+            dto.GetInputPriceRubPerMillion(), dto.GetOutputPriceRubPerMillion(),
+            dto.DefaultReasoningLevel, dto.IsRecommended, ct);
         if (!res)
             throw new NotFoundException($"Модель '{modelId}' не найдена");
         return Ok();

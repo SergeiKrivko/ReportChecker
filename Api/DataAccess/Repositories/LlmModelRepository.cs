@@ -36,7 +36,7 @@ public class LlmModelRepository(ReportCheckerDbContext dbContext, IConfiguration
     }
 
     public async Task<Guid> CreateModelAsync(string displayName, string modelKey,
-        double inputCoefficient, double outputCoefficient,
+        decimal inputPriceRubPerMillion, decimal outputPriceRubPerMillion,
         LlmReasoningEffort defaultReasoningLevel = LlmReasoningEffort.Default, bool isRecommended = false,
         CancellationToken ct = default)
     {
@@ -46,8 +46,11 @@ public class LlmModelRepository(ReportCheckerDbContext dbContext, IConfiguration
             Id = id,
             DisplayName = displayName,
             ModelKey = modelKey,
-            InputCoefficient = inputCoefficient,
-            OutputCoefficient = outputCoefficient,
+            InputPriceRubPerMillion = inputPriceRubPerMillion,
+            OutputPriceRubPerMillion = outputPriceRubPerMillion,
+            // Dual-write: старый образ API после отката должен увидеть прежние коэффициенты.
+            InputCoefficient = Money.LegacyCoefficientFromPriceRubPerMillion(inputPriceRubPerMillion),
+            OutputCoefficient = Money.LegacyCoefficientFromPriceRubPerMillion(outputPriceRubPerMillion),
             DefaultReasoningLevel = defaultReasoningLevel,
             IsRecommended = isRecommended,
             CreatedAt = DateTime.UtcNow,
@@ -58,15 +61,20 @@ public class LlmModelRepository(ReportCheckerDbContext dbContext, IConfiguration
         return id;
     }
 
-    public async Task<bool> UpdateModelAsync(Guid modelId, string displayName, string modelKey, double inputCoefficient,
-        double outputCoefficient, LlmReasoningEffort defaultReasoningLevel = LlmReasoningEffort.Default,
+    public async Task<bool> UpdateModelAsync(Guid modelId, string displayName, string modelKey,
+        decimal inputPriceRubPerMillion, decimal outputPriceRubPerMillion,
+        LlmReasoningEffort defaultReasoningLevel = LlmReasoningEffort.Default,
         bool isRecommended = false, CancellationToken ct = default)
     {
+        var inputCoefficient = Money.LegacyCoefficientFromPriceRubPerMillion(inputPriceRubPerMillion);
+        var outputCoefficient = Money.LegacyCoefficientFromPriceRubPerMillion(outputPriceRubPerMillion);
         var count = await dbContext.LlmModels
             .Where(e => e.Id == modelId)
             .ExecuteUpdateAsync(p => p
                     .SetProperty(e => e.DisplayName, displayName)
                     .SetProperty(e => e.ModelKey, modelKey)
+                    .SetProperty(e => e.InputPriceRubPerMillion, inputPriceRubPerMillion)
+                    .SetProperty(e => e.OutputPriceRubPerMillion, outputPriceRubPerMillion)
                     .SetProperty(e => e.InputCoefficient, inputCoefficient)
                     .SetProperty(e => e.OutputCoefficient, outputCoefficient)
                     .SetProperty(e => e.DefaultReasoningLevel, defaultReasoningLevel)
