@@ -18,6 +18,7 @@ public class SubscriptionService(
     IConfiguration configuration) : ISubscriptionService
 {
     private const int DaysPerMonth = 30;
+    private const int DaysPerWeek = 7;
 
     public async Task<UserSubscription?> GetActiveSubscription(Guid userId, CancellationToken ct = default)
     {
@@ -27,7 +28,7 @@ public class SubscriptionService(
     public async Task<Limit<decimal>> GetCostLimitAsync(Guid userId, CancellationToken ct = default)
     {
         var subscription = await userSubscriptionRepository.GetActiveSubscriptionAsync(userId, ct);
-        var monthStart = await GetMonthStart(userId, ct);
+        var (periodStart, _) = await GetLimitPeriodAsync(userId, subscription, ct);
         decimal maxCost;
         if (subscription == null)
         {
@@ -41,7 +42,7 @@ public class SubscriptionService(
             maxCost = plan.CostLimit;
         }
 
-        var usedCost = await llmUsageRepository.GetTotalCostAsync(userId, monthStart, ct);
+        var usedCost = await llmUsageRepository.GetTotalCostAsync(userId, periodStart, ct);
         return new Limit<decimal>
         {
             Current = usedCost,
@@ -51,25 +52,50 @@ public class SubscriptionService(
 
     public async Task<DateTime> GetResetLimitsTime(Guid userId, CancellationToken ct = default)
     {
-        var monthStart = await GetMonthStart(userId, ct);
-        return monthStart.AddDays(30);
+        var subscription = await userSubscriptionRepository.GetActiveSubscriptionAsync(userId, ct);
+        var (_, resetAt) = await GetLimitPeriodAsync(userId, subscription, ct);
+        return DateTime.SpecifyKind(resetAt, DateTimeKind.Utc);
     }
 
-    private async Task<DateTime> GetMonthStart(Guid userId, CancellationToken ct = default)
+    /// <summary>
+    /// Начало текущего периода лимита стоимости и момент его сброса.
+    /// У активной подписки период — 7 дней от <see cref="UserSubscription.StartsAt"/>,
+    /// у бесплатного тарифа — календарная неделя с понедельника 00:00 UTC.
+    /// </summary>
+    private async Task<(DateTime PeriodStart, DateTime ResetAt)> GetLimitPeriodAsync(Guid userId,
+        UserSubscription? active, CancellationToken ct)
     {
-        var subscription = await userSubscriptionRepository.GetActiveSubscriptionAsync(userId, ct);
-        DateTime monthStart;
-        if (subscription == null)
+        var now = DateTime.UtcNow;
+        if (active != null)
         {
-            var lastSubscription = await userSubscriptionRepository.GetLastSubscriptionAsync(userId, ct);
-            monthStart = lastSubscription?.EndsAt ?? DateTime.UnixEpoch;
-        }
-        else
-        {
-            monthStart = subscription.StartsAt;
+            var periodStart = GetPeriodStart(now, active.StartsAt);
+            return (periodStart, periodStart.AddDays(DaysPerWeek));
         }
 
-        return monthStart.AddDays(double.Floor((DateTime.UtcNow - monthStart).TotalDays / DaysPerMonth) * DaysPerMonth);
+        var weekStart = GetUtcWeekStart(now);
+        var lastSubscription = await userSubscriptionRepository.GetLastSubscriptionAsync(userId, ct);
+        // Подписка, закончившаяся на текущей неделе, не должна съедать бесплатный лимит:
+        // расход считаем только после её окончания, но сброс всё равно в понедельник.
+        var freePeriodStart = lastSubscription != null &&
+                              lastSubscription.EndsAt > weekStart &&
+                              lastSubscription.EndsAt <= now
+            ? lastSubscription.EndsAt
+            : weekStart;
+        return (freePeriodStart, weekStart.AddDays(DaysPerWeek));
+    }
+
+    private static DateTime GetPeriodStart(DateTime now, DateTime anchor)
+    {
+        if (anchor >= now)
+            return anchor;
+        var periods = Math.Floor((now - anchor).TotalDays / DaysPerWeek);
+        return anchor.AddDays(periods * DaysPerWeek);
+    }
+
+    private static DateTime GetUtcWeekStart(DateTime now)
+    {
+        var daysSinceMonday = ((int)now.DayOfWeek + 6) % 7;
+        return DateTime.SpecifyKind(now.Date.AddDays(-daysSinceMonday), DateTimeKind.Utc);
     }
 
     public async Task<Limit<int>> GetReportsLimitAsync(Guid userId, CancellationToken ct = default)
@@ -184,10 +210,13 @@ public class SubscriptionService(
         var newSubscriptionMonths = offer.Months - 1;
         var limit = await GetCostLimitAsync(userId, ct);
         var unusedLimitFraction = limit.Maximum > 0
-            ? 1 - limit.Current / limit.Maximum
-            : 0;
+            ? decimal.Min(1m, decimal.Max(0m, 1 - limit.Current / limit.Maximum))
+            : 0m;
+        // Лимит стоимости недельный: месячная цена покрывает ~4,3 недели, поэтому
+        // неиспользованный остаток текущего недельного бюджета стоит 7/30 месячной цены.
         var unusedCostDiscount = decimal.Max(0,
-            decimal.Round(unusedLimitFraction * activeSubscription.DefaultPricePerMonth, 2));
+            decimal.Round(unusedLimitFraction * activeSubscription.DefaultPricePerMonth * DaysPerWeek /
+                          DaysPerMonth, 2));
         var endsAt = now.AddDays(offer.Months * DaysPerMonth);
         decimal monthsDiscount = 0;
         var nextSubscriptions = new List<UserSubscription>();

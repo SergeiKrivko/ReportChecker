@@ -1,4 +1,4 @@
-﻿using FluentAssertions;
+using FluentAssertions;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
@@ -7,6 +7,7 @@ using Moq;
 using ReportChecker.Abstractions;
 using ReportChecker.Application.Services;
 using ReportChecker.DataAccess;
+using ReportChecker.DataAccess.Entities;
 using ReportChecker.DataAccess.Repositories;
 using ReportChecker.Exceptions;
 using ReportChecker.Models;
@@ -39,7 +40,7 @@ namespace Application.Tests.Services
 
             _context = new ReportCheckerDbContext(options);
 
-            await _context.Database.MigrateAsync("20261207064838_LlmCostContract");
+            await _context.Database.MigrateAsync("20261207071145_LlmModelPrices");
 
             // Initialize repositories with real DbContext
             _userSubscriptionRepository = new UserSubscriptionRepository(_context);
@@ -108,6 +109,51 @@ namespace Application.Tests.Services
 
             await _userSubscriptionRepository.ConfirmSubscriptionAsync(subscription.Id, CancellationToken.None);
             return subscription;
+        }
+
+        private async Task SeedUsageAsync(Guid userId, DateTime finishedAt, decimal costRub)
+        {
+            var modelId = Guid.NewGuid();
+            var reportId = Guid.NewGuid();
+            _context.LlmModels.Add(new LlmModelEntity
+            {
+                Id = modelId,
+                DisplayName = "Test model",
+                ModelKey = $"test/{modelId:N}",
+                CreatedAt = DateTime.UtcNow,
+            });
+            _context.Reports.Add(new ReportEntity
+            {
+                ReportId = reportId,
+                OwnerId = userId,
+                SourceProvider = "Local",
+                Format = "Latex",
+                CreatedAt = DateTime.UtcNow,
+            });
+            _context.LlmUsages.Add(new LlmUsageEntity
+            {
+                Id = Guid.NewGuid(),
+                ModelId = modelId,
+                ReportId = reportId,
+                Type = LlmUsageType.Other,
+                FinishedAt = finishedAt,
+                CostMicroRub = Money.ToMicroRub(costRub),
+                TotalRequests = 1,
+            });
+            await _context.SaveChangesAsync();
+        }
+
+        private async Task SeedReportAsync(Guid userId, DateTime createdAt)
+        {
+            _context.Reports.Add(new ReportEntity
+            {
+                ReportId = Guid.NewGuid(),
+                OwnerId = userId,
+                SourceProvider = "Local",
+                Format = "Latex",
+                CreatedAt = createdAt,
+            });
+            await _context.SaveChangesAsync();
         }
 
         #endregion
@@ -583,6 +629,137 @@ namespace Application.Tests.Services
                 Func<Task> act = async () => await _service.CreateSubscriptionAsync(userId, newOffer.Id, CancellationToken.None);
                 await act.Should().ThrowAsync<ReportCheckerBaseException>();
             }
+        }
+
+        #endregion
+
+        #region Scenario 9: Weekly Cost Limit
+
+        [Test]
+        public async Task GetCostLimitAsync_CountsOnlyCurrentWeek()
+        {
+            // Arrange
+            var userId = Guid.NewGuid();
+            var (plan, _) = await CreateTestPlanAndOfferAsync("Basic", 100_000, 1, 100);
+            var now = DateTime.UtcNow;
+            await CreateActiveSubscriptionAsync(userId, plan.Id, 100, 100, now.AddDays(-8), now.AddDays(20));
+
+            await SeedUsageAsync(userId, now.AddDays(-9), 5);
+            await SeedUsageAsync(userId, now.AddDays(-6), 3);
+            await SeedUsageAsync(userId, now.AddHours(-1), 2);
+
+            // Act
+            var limit = await _service.GetCostLimitAsync(userId, CancellationToken.None);
+
+            // Assert: текущий период начался 1 день назад, поэтому учтён только последний расход
+            limit.Maximum.Should().Be(10);
+            limit.Current.Should().Be(2);
+        }
+
+        [Test]
+        public async Task GetResetLimitsTime_ForActiveSubscription_IsNextWeeklyBoundary()
+        {
+            // Arrange
+            var userId = Guid.NewGuid();
+            var (plan, _) = await CreateTestPlanAndOfferAsync();
+            var now = DateTime.UtcNow;
+            await CreateActiveSubscriptionAsync(userId, plan.Id, 100, 100, now.AddDays(-3), now.AddDays(20));
+
+            // Act
+            var resetAt = await _service.GetResetLimitsTime(userId, CancellationToken.None);
+
+            // Assert
+            resetAt.Kind.Should().Be(DateTimeKind.Utc);
+            resetAt.Should().BeCloseTo(now.AddDays(4), TimeSpan.FromMinutes(1));
+        }
+
+        [Test]
+        public async Task GetCostLimitAsync_FreeUser_CountsFromMonday()
+        {
+            // Arrange
+            var userId = Guid.NewGuid();
+            var now = DateTime.UtcNow;
+            var weekStart = now.Date.AddDays(-(((int)now.DayOfWeek + 6) % 7));
+            await SeedUsageAsync(userId, weekStart.AddMinutes(1), 1);
+            await SeedUsageAsync(userId, weekStart.AddMinutes(-1), 4);
+
+            // Act
+            var limit = await _service.GetCostLimitAsync(userId, CancellationToken.None);
+
+            // Assert
+            limit.Current.Should().Be(1);
+        }
+
+        [Test]
+        public async Task GetResetLimitsTime_FreeUser_IsNextMonday()
+        {
+            // Arrange
+            var userId = Guid.NewGuid();
+            var now = DateTime.UtcNow;
+
+            // Act
+            var resetAt = await _service.GetResetLimitsTime(userId, CancellationToken.None);
+
+            // Assert
+            resetAt.DayOfWeek.Should().Be(DayOfWeek.Monday);
+            resetAt.Kind.Should().Be(DateTimeKind.Utc);
+            resetAt.Should().BeAfter(now);
+            resetAt.Should().BeOnOrBefore(now.AddDays(7).AddMinutes(1));
+        }
+
+        [Test]
+        public async Task CreateSubscriptionAsync_Upgrade_ScalesUnusedLimitDiscountToWeek()
+        {
+            // Arrange
+            var userId = Guid.NewGuid();
+            var (oldPlan, _) = await CreateTestPlanAndOfferAsync("Basic", 100_000, 1, 100);
+            var (_, newOffer) = await CreateTestPlanAndOfferAsync("Premium", 200_000, 1, 150);
+            var now = DateTime.UtcNow;
+            await CreateActiveSubscriptionAsync(userId, oldPlan.Id, 100, 100, now.AddDays(-2), now.AddDays(28));
+            await SeedUsageAsync(userId, now.AddHours(-1), 2.5m);
+
+            // Act
+            var result = await _service.CreateSubscriptionAsync(userId, newOffer.Id, CancellationToken.None);
+
+            // Assert: неиспользовано 75% недельного лимита, что стоит 0,75 * 100 * 7/30 = 17,5 ₽
+            result.Subscription.Should().NotBeNull();
+            result.UnusedTokensDiscount.Should().Be(17.5m);
+            result.Subscription!.Price.Should().Be(132.5m);
+        }
+
+        [Test]
+        public async Task CreateSubscriptionAsync_Upgrade_WhenLimitExceeded_HasNoUnusedDiscount()
+        {
+            // Arrange
+            var userId = Guid.NewGuid();
+            var (oldPlan, _) = await CreateTestPlanAndOfferAsync("Basic", 100_000, 1, 100);
+            var (_, newOffer) = await CreateTestPlanAndOfferAsync("Premium", 200_000, 1, 150);
+            var now = DateTime.UtcNow;
+            await CreateActiveSubscriptionAsync(userId, oldPlan.Id, 100, 100, now.AddDays(-2), now.AddDays(28));
+            await SeedUsageAsync(userId, now.AddHours(-1), 12);
+
+            // Act
+            var result = await _service.CreateSubscriptionAsync(userId, newOffer.Id, CancellationToken.None);
+
+            // Assert
+            result.UnusedTokensDiscount.Should().Be(0);
+            result.Subscription!.Price.Should().Be(150);
+        }
+
+        [Test]
+        public async Task GetReportsLimitAsync_RemainsCumulative()
+        {
+            // Arrange
+            var userId = Guid.NewGuid();
+            var now = DateTime.UtcNow;
+            await SeedReportAsync(userId, now.AddDays(-60));
+            await SeedReportAsync(userId, now.AddHours(-1));
+
+            // Act
+            var limit = await _service.GetReportsLimitAsync(userId, CancellationToken.None);
+
+            // Assert
+            limit.Current.Should().Be(2);
         }
 
         #endregion

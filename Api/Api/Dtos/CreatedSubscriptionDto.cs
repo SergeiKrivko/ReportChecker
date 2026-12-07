@@ -4,7 +4,7 @@ public class CreatedSubscriptionDto
 {
     public UserSubscriptionDto? Subscription { get; init; }
 
-    /// <summary>Скидка за неиспользованный лимит стоимости, в рублях.</summary>
+    /// <summary>Скидка за неиспользованный лимит стоимости текущей недели, в рублях.</summary>
     public decimal UnusedCostDiscount { get; init; }
 
     /// <summary>Устаревшее имя той же скидки (в рублях). Оставлено для старых клиентов.</summary>

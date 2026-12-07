@@ -16,7 +16,7 @@
       <label tuiLabel>Базовая стоимость:</label>
       <b>{{ offer?.price }}₽</b>
       @if (subscription?.unusedTokensDiscount) {
-        <label tuiLabel>Скидка за неиспользованные токены:</label>
+        <label tuiLabel>Скидка за неиспользованный лимит недели:</label>
         <b>{{ subscription?.unusedTokensDiscount }}₽</b>
       }
       @if (subscription?.monthsDiscount) {
