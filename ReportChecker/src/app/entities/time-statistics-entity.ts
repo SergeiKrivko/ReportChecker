@@ -1,7 +1,10 @@
 import {Moment} from 'moment';
 
 export interface LlmUsageIntervalEntity {
-  date: Moment;
+  startTime: Moment;
+  endTime: Moment;
+  inputTokens: number;
+  outputTokens: number;
+  totalCost: number;
   totalRequests: number;
-  totalTokens: number;
 }

@@ -6,6 +6,7 @@
   .header-container {
     display: flex;
     flex-direction: row;
+    flex-wrap: wrap;
     align-items: center;
     gap: 1rem;
 
@@ -15,10 +16,14 @@
   }
 
   .axes {
-    block-size: 12.5rem;
-    inline-size: 25rem;
-    color: #bc71c9;
-    width: 100%;
+    block-size: 16rem;
+    inline-size: 100%;
+    --tui-chart-categorical-00: #bc71c9;
+  }
+
+  .empty {
+    margin: 0;
+    color: var(--tui-text-secondary);
   }
 
   .wrap-container {

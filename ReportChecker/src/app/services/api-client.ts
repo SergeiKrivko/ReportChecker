@@ -4042,10 +4042,11 @@ export class ApiClient extends ApiClientBase {
      * @param end (optional)
      * @param report (optional)
      * @param model (optional)
-     * @param intervals (optional)
+     * @param grain (optional)
+     * @param timeZoneId (optional)
      * @return OK
      */
-    timeUsage(start: moment.Moment | undefined, end: moment.Moment | undefined, report: string | undefined, model: string | undefined, intervals: number | undefined): Observable<LlmUsageInterval[]> {
+    timeUsage(start: moment.Moment | undefined, end: moment.Moment | undefined, report: string | undefined, model: string | undefined, grain: LlmUsageIntervalGrain | undefined, timeZoneId: string | undefined): Observable<LlmUsageInterval[]> {
         let url_ = this.baseUrl + "/api/v1/statistics/timeUsage?";
         if (start === null)
             throw new Error("The parameter 'start' cannot be null.");
@@ -4063,10 +4064,14 @@ export class ApiClient extends ApiClientBase {
             throw new Error("The parameter 'model' cannot be null.");
         else if (model !== undefined)
             url_ += "model=" + encodeURIComponent("" + model) + "&";
-        if (intervals === null)
-            throw new Error("The parameter 'intervals' cannot be null.");
-        else if (intervals !== undefined)
-            url_ += "intervals=" + encodeURIComponent("" + intervals) + "&";
+        if (grain === null)
+            throw new Error("The parameter 'grain' cannot be null.");
+        else if (grain !== undefined)
+            url_ += "grain=" + encodeURIComponent("" + grain) + "&";
+        if (timeZoneId === null)
+            throw new Error("The parameter 'timeZoneId' cannot be null.");
+        else if (timeZoneId !== undefined)
+            url_ += "tz=" + encodeURIComponent("" + timeZoneId) + "&";
         url_ = url_.replace(/[?&]$/, "");
 
         let options_ : any = {
@@ -7188,6 +7193,12 @@ export interface ILlmModel {
     deletedAt?: moment.Moment | undefined;
 }
 
+export enum LlmUsageIntervalGrain {
+    Hour = "Hour",
+    Day = "Day",
+    Week = "Week",
+}
+
 export enum LlmReasoningEffort {
     Default = "Default",
     None = "None",
@@ -7202,7 +7213,10 @@ export enum LlmReasoningEffort {
 export class LlmUsageGroup implements ILlmUsageGroup {
     reportId!: string;
     modelId!: string;
+    totalCost?: number;
     totalTokens?: number;
+    inputTokens?: number;
+    outputTokens?: number;
     totalRequests?: number;
 
     constructor(data?: ILlmUsageGroup) {
@@ -7218,7 +7232,10 @@ export class LlmUsageGroup implements ILlmUsageGroup {
         if (_data) {
             this.reportId = _data["reportId"];
             this.modelId = _data["modelId"];
+            this.totalCost = _data["totalCost"];
             this.totalTokens = _data["totalTokens"];
+            this.inputTokens = _data["inputTokens"];
+            this.outputTokens = _data["outputTokens"];
             this.totalRequests = _data["totalRequests"];
         }
     }
@@ -7234,7 +7251,10 @@ export class LlmUsageGroup implements ILlmUsageGroup {
         data = typeof data === 'object' ? data : {};
         data["reportId"] = this.reportId;
         data["modelId"] = this.modelId;
+        data["totalCost"] = this.totalCost;
         data["totalTokens"] = this.totalTokens;
+        data["inputTokens"] = this.inputTokens;
+        data["outputTokens"] = this.outputTokens;
         data["totalRequests"] = this.totalRequests;
         return data;
     }
@@ -7243,14 +7263,20 @@ export class LlmUsageGroup implements ILlmUsageGroup {
 export interface ILlmUsageGroup {
     reportId: string;
     modelId: string;
+    totalCost?: number;
     totalTokens?: number;
+    inputTokens?: number;
+    outputTokens?: number;
     totalRequests?: number;
 }
 
 export class LlmUsageInterval implements ILlmUsageInterval {
     startTime!: moment.Moment;
     endTime!: moment.Moment;
+    totalCost!: number;
     totalTokens!: number;
+    inputTokens!: number;
+    outputTokens!: number;
     totalRequests!: number;
 
     constructor(data?: ILlmUsageInterval) {
@@ -7266,7 +7292,10 @@ export class LlmUsageInterval implements ILlmUsageInterval {
         if (_data) {
             this.startTime = _data["startTime"] ? moment(_data["startTime"].toString()) : <any>undefined;
             this.endTime = _data["endTime"] ? moment(_data["endTime"].toString()) : <any>undefined;
+            this.totalCost = _data["totalCost"];
             this.totalTokens = _data["totalTokens"];
+            this.inputTokens = _data["inputTokens"];
+            this.outputTokens = _data["outputTokens"];
             this.totalRequests = _data["totalRequests"];
         }
     }
@@ -7282,7 +7311,10 @@ export class LlmUsageInterval implements ILlmUsageInterval {
         data = typeof data === 'object' ? data : {};
         data["startTime"] = this.startTime ? this.startTime.toISOString() : <any>undefined;
         data["endTime"] = this.endTime ? this.endTime.toISOString() : <any>undefined;
+        data["totalCost"] = this.totalCost;
         data["totalTokens"] = this.totalTokens;
+        data["inputTokens"] = this.inputTokens;
+        data["outputTokens"] = this.outputTokens;
         data["totalRequests"] = this.totalRequests;
         return data;
     }
@@ -7291,7 +7323,10 @@ export class LlmUsageInterval implements ILlmUsageInterval {
 export interface ILlmUsageInterval {
     startTime: moment.Moment;
     endTime: moment.Moment;
+    totalCost: number;
     totalTokens: number;
+    inputTokens: number;
+    outputTokens: number;
     totalRequests: number;
 }
 

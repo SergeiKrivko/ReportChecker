@@ -5,53 +5,71 @@
       <input tuiInputDateRange formControlName="range"/>
       <tui-calendar-range *tuiTextfieldDropdown/>
     </tui-textfield>
+
+    <tui-segmented size="m" [activeItemIndex]="modeIndex()" (activeItemIndexChange)="selectMode($event)">
+      @for (mode of modes; track mode) {
+        <button type="button">{{ modeLabels[mode] }}</button>
+      }
+    </tui-segmented>
   </form>
 
-  @let timeChartData = timeChartData$ | async;
-  @if (timeChartData) {
-    <h2>Использование токенов</h2>
-    <tui-axes class="axes" [horizontalLines]="2" [verticalLines]="4">
-      @let timeHeight = timeHeight$ | async;
-      @let timeWidth = timeWidth$ | async;
-      <tui-line-chart
-        [dots]="true"
-        [value]="timeChartData"
-        [height]="timeHeight ?? 0"
-        [width]="timeWidth ?? 0"
-        [tuiHintContent]="hintContent"
-        [x]="0"
-        [y]="0"
-      />
-    </tui-axes>
-    <ng-template #hintContent let-value>
-      <span>{{ dateByX(value[0]) | asDay }}</span>
-      <br>
-      <span><b>{{ value[1] }}</b> токенов</span>
-    </ng-template>
+  @let timeView = timeView$ | async;
+  @if (timeView) {
+    <h2>Использование {{ grainLabel(timeView.grain) }}</h2>
+    @if (timeView.hints.length) {
+      <tui-axes
+        class="axes"
+        [axisYLabels]="timeView.yLabels"
+        [axisXLabels]="timeView.xLabels"
+        [horizontalLines]="2"
+      >
+        <tui-bar-chart
+          [value]="timeView.columns"
+          [max]="timeView.max"
+          [size]="null"
+          [tuiHintContent]="barHint"
+        />
+      </tui-axes>
+      <ng-template #barHint let-index>
+        <span>{{ timeView.hints[index].title }}</span>
+        <br>
+        <span><b>{{ timeView.hints[index].value }}</b></span>
+      </ng-template>
+    } @else {
+      <p class="empty">За выбранный период данных нет</p>
+    }
   }
 
   <div class="wrap-container">
-    @let reportChartData = reportChartData$ | async;
-    @if (reportChartData) {
+    @let reportView = reportView$ | async;
+    @if (reportView) {
       <div class="chart-container">
-        <h2>Использование по отчетам</h2>
-        <tui-ring-chart [value]="reportChartData ?? []" [(activeItemIndex)]="selectedReportIndex" size="xl">
-          @let report = getReportByIndex(selectedReportIndex);
-          <span>{{ report?.name ?? "Все отчеты" }}</span>
-          <div><b>{{ getReportTotalTokensByIndex(selectedReportIndex) }}</b> токенов</div>
-        </tui-ring-chart>
+        <h2>Использование по отчётам</h2>
+        @if (reportView.items.length) {
+          <tui-ring-chart [value]="reportView.values" [(activeItemIndex)]="selectedReportIndex" size="xl">
+            @let report = reportCenter(reportView, selectedReportIndex);
+            <span>{{ report.label }}</span>
+            <div><b>{{ report.value }}</b></div>
+          </tui-ring-chart>
+        } @else {
+          <p class="empty">Нет данных</p>
+        }
       </div>
     }
 
-    @let modelsChartData = modelsChartData$ | async;
-    @if (modelsChartData) {
+    @let modelView = modelView$ | async;
+    @if (modelView) {
       <div class="chart-container">
         <h2>Использование по моделям</h2>
-        <tui-ring-chart [value]="modelsChartData ?? []" [(activeItemIndex)]="selectedModelIndex" size="xl">
-          @let model = getModelByIndex(selectedModelIndex);
-          <span>{{ model?.displayName ?? "Все модели" }}</span>
-          <div><b>{{ getModelTotalTokensByIndex(selectedModelIndex) }}</b> токенов</div>
-        </tui-ring-chart>
+        @if (modelView.items.length) {
+          <tui-ring-chart [value]="modelView.values" [(activeItemIndex)]="selectedModelIndex" size="xl">
+            @let model = modelCenter(modelView, selectedModelIndex);
+            <span>{{ model.label }}</span>
+            <div><b>{{ model.value }}</b></div>
+          </tui-ring-chart>
+        } @else {
+          <p class="empty">Нет данных</p>
+        }
       </div>
     }
   </div>
